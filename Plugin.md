@@ -49,14 +49,10 @@
 - 'ecs'
 
 # 可以是 if 条件。
-# `if`，`if_and` 至少设置一个。也可同时设置。
-# 执行方式: （`if` 或 `if_and`） 为真 -> 执行 `exec` 序列。
+# 执行方式: `if` 为真 -> 执行 `exec` 序列。
 - if: # `或`条件。必须是匹配器插件的 tag。任意匹配器为真即为真。
     - 'query_matcher'
     - '!query_matcher'  # 加 `!` 前缀可实现取反。
-  if_and: # `与`条件。全部匹配器为真即为真。
-    - 'query_matcher_1'
-    - 'query_matcher_2'
   exec:  # 条件为真后会执行的序列。
     - 'forward'
     - 'ttl'
@@ -94,9 +90,9 @@
 
 两种 `fallback` 机制说明:
 
-- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次错误，则下次请求会一并运行次序列。
+- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次错误，则下次请求会一并运行次序列。取最先返回的结果。
 - 快速 fallback: 主序列出错了，或者在 `fast_fallback` 毫秒内无应答，则开始运行次序列。主序列的错误会被马上纠正，比常规 fallback 策略更激进。
-  - secondary 始终待命: 不管主序列有没有问题，次序列都会和主序列一并执行，其结果将会在需要回滚时，直接被使用。进一步降低 fallback 的回滚用时。
+  - secondary 始终待命: 不管主序列有没有问题，次序列都会和主序列一并执行，其结果将会在需要回滚时(出错或超时)，直接被使用。进一步降低 fallback 的回滚用时。
 - 快速和常规 fallback 可以同时启用。
 
 <details><summary><code>fallback</code>，<code>parallel</code> 内部序列是独立的</summary><br>
@@ -234,7 +230,7 @@ args:
 以下两个插件都可以转发请求至上游服务器获取应答。均支持 UDP，TCP，DoT，DoH，但略有不同。
 
 - `forward` 功能更多，有 bootstrap，DoQ，最快 IP 等。
-- `fast_forward` 消耗资源少，延时低，支持 TCP 连接复用等。
+- `fast_forward` 消耗资源少，延时低，支持 socks 代理。支持 TCP 连接复用等。
 
 ### fast_forward
 
@@ -290,53 +286,6 @@ args:
   - 如果性能不存在问题，则没必要开启这个功能。这个功能主要用于路由或服务器。
 - `max_conns` 最大连接数。
   - 个人用户一般不需要改。服务器建议根据流量大小稍微调高 `max_conns` 至 5~10 或更高。参考值: 最大并发数的十分之一。
-
-<details><summary>旧版(v1.7.2)参数说明存档。不要使用，仅供兼容。</summary><br>
-
----
-
-可能 `v2.0` 版本会移除支持。
-
-```yaml
-tag: ''
-type: 'fast_forward'
-args:
-  deduplicate: false  # 是否请求去重。
-  ca: [ ]             # 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。为空默认使用系统证书池。
-  upstream:           # 上游服务器。至少要配置一个。可配置多个，会并发请求全部服务器。
-    - protocol: 'doh'       # 服务器协议。可以是 `udp`, `tcp`, `dot`, `doh`。
-      addr: '8.8.8.8:443'   # 服务器地址。不可为空。格式 `host:port`。
-      timeout: 5          # 服务器响应超时时间。单位: 秒。默认 5。
-      idle_timeout: 30    # 空连接超时时间。单位: 秒。默认值: `doh`: 30 (默认启用)。
-                          # `tcp`,`dot`: 0 (默认禁用)。
-      trusted: true       # 是否是可信服务器。
-      socks5: ''  # socks5 服务器地址。格式 `host:port`。暂不支持用户名密码认证。不支持 `udp` 协议。
-      server_name: 'dns.google'           # 服务器(证书)名。适用于 `dot` 协议。不可为空。
-      url: 'https://dns.google/dns-query' # 服务器 URL。适用于 `doh` 协议。不可为空。
-      max_conns: 1                        # 最大连接数。适用于 `tcp`，`dot`，`doh` 协议。默认: 1。一般不需要改。
-      insecure_skip_verify: false         # 禁用 TLS 验证。适用于 `dot`，`doh` 协议。
-```
-
-- 由于 `fast_forward` 暂时还**没有 bootstrap**。如果你不知道什么是 bootstrap，`addr` 和 `socks5` 务必填 IP 地址，如果服务器地址是域名，手动解析成 IP 然后填入。
-- `idle_timeout` 控制连接复用空连接保持时间。
-  - `tcp`，`dot` 协议: 经测试(2021/3/3)，知名的公共 DNS 提供商(大概测试了近20个)都支持连接复用。由于 RFC 7766 并没有要求服务器必须支持连接复用，这个选项默认禁用，需手动启用。
-- `trusted` 可信服务器。
-  - 该配置仅在有多个服务器时有效。如果只配置了一个服务器，那么它就是可信服务器。
-  - 可信服务器的任何应答都会被接受。其余服务器只接受 `rcode == 0` (SUCCESS) 的应答。
-  - 可以指定多个。务必指定一个(非强制，但强烈建议)。
-- `deduplicate` 请求去重。
-  - `true`: 如果同时收到来自下游的多个相同的请求，则只会将第一个请求送至上游。其他的请求会等待并使用第一个请求的结果。(并不是把重复请求丢弃，对下游无影响)
-  - `false`: 来自下游的每一个请求都会发送至上游服务器。
-  - 如果上游连接可靠，下游存在大量双发或多发，开启后能减少不必要的转发，减少负载。(比如部署在服务器上)
-  - 如果上游连接不可靠，开启后会使情况更糟。(比如本地宽带很糟)
-  - 如果性能不存在问题，则没必要开启这个功能。这个功能主要用于路由或服务器。
-- `max_conns` 最大连接数。
-  - 不是多个连接重复发包。只是随机分配流量到已建立的连接上。实际建立的连接数根据流量大小而定。
-  - 个人用户一般不需要改。服务器建议根据流量大小稍微调高 `max_conns` 至 5~10 或更高。
-
----
-
-</details>
 
 ### forward
 
@@ -430,9 +379,7 @@ args:
 tag: ''
 type: 'cache'
 args:
-  # 内存缓存。
-  size: 1024    # 缓存大小。单位: 条。默认: 1024。1w 条缓存大约会占用 1M 内存。
-  cleaner_interval: 120 # 回收器全局扫描间隔。单位: 秒。默认: 120。一般无需修改。
+  size: 1024    # 内存缓存大小。单位: 条。默认: 1024。1w 条缓存大约会占用 1M 内存。
 
   # redis 外部缓存地址。
   # 如果非空，将使用 redis 作为缓存。上面的参数将不会有用。
@@ -440,6 +387,11 @@ args:
   # TCP 连接: `redis://<user>:<password>@<host>:<port>/<db_number>`
   # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
   redis: 'redis://localhost:6379/0'
+
+  # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
+  # 应答会无视其自身的 TTL 值，在缓存生存 lazy_cache_ttl 秒。
+  # 如果命中过期的应答，则会立即返回 TTL 为 1 的应答，然后后台去更新该应答。
+  lazy_cache_ttl: 0
 ```
 
 高级操作:
@@ -458,10 +410,6 @@ args:
   set_name6: ''   # 如果非空，存放 ipv6 地址到这个表。这个表属性 family 需为 `inet6`。
   mask4: 24       # 写入 ipv4 地址时使用的掩码。默认: 24。
   mask6: 32       # 写入 ipv6 地址时使用的掩码。默认: 32。
-
-  # 限制应答的 TTL 不大于表的 timeout 属性。修改过大的 TTL。(已弃用。请用 `ttl` 插件。)
-  max_ttl4: 86400 # 限制应答中 A 记录中的 TTL 不超过该值。单位: 秒。
-  max_ttl6: 86400 # 限制应答中 AAAA 记录中的 TTL 不超过该值。单位: 秒。
 ```
 
 - 仅支持 Linux 系统，其他平台使用该插件不报错，但也不会有作用。

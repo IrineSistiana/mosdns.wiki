@@ -38,7 +38,7 @@ mosdns 可以一步满足一些简单的自定义转发操作和流程而无需�
   - 转发请求至上游服务器: 有两个插件，均支持 UDP，TCP，DoT，DoH 协议。
     - `forward`: 还支持 bootstrap，IP 测速，最新的 DoQ 协议。
     - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
-  - `cache`: 可以缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。
+  - `cache`: 可以缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
   - `ecs`: 可以在请求上附加 ECS。可以自动使用客户的 IP 地址。可以使用预设地址。支持自定义地址掩码长度。
   - `_no_ecs`: 删除 ECS。
   - `blackhole`: 可以丢弃应答。返回空应答，常用于屏蔽 IPv6，广告域名等。返回特定 IP，在其他软件这个功能可能叫做 `fake ip`。
