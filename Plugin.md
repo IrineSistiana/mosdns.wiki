@@ -49,10 +49,15 @@
 - 'ecs'
 
 # 可以是 if 条件。
-# 执行方式: `if` 为真 -> 执行 `exec` 序列。
-- if: # `或`条件。必须是匹配器插件的 tag。任意匹配器为真即为真。
+# 执行方式: 条件为真 -> 执行 `exec` 序列。
+# 条件必须是匹配器插件的 tag。
+# if 和 if_and 只会生效一个，优先 if。
+- if: # `或`条件。任意匹配器为真即为真。
     - 'query_matcher'
     - '!query_matcher'  # 加 `!` 前缀可实现取反。
+  if_and: # `与`条件。所有匹配器为真才为真。
+    - 'query_matcher'
+    - '!query_matcher'
   exec:  # 条件为真后会执行的序列。
     - 'forward'
     - 'ttl'
@@ -334,7 +339,7 @@ args:
 - DoQ: `quic://dns.adguard.com`
 - DNS stamp: `sdns://...` 详见 [dnscrypt.info](https://dnscrypt.info/stamps-specifications)
 
-<details><summary>Linux 出现<code>failed to sufficiently increase receive buffer size</code>报错的解决办法</summary><br>
+<details><summary>Linux 上使用 DoQ 出现<code>failed to sufficiently increase receive buffer size</code>报错的解决办法</summary><br>
 
 有sysctl的情况下，用 `sysctl -w net.core.rmem_max=2500000`。
 
@@ -367,7 +372,7 @@ args:
 
 ## cache 缓存
 
-缓存 DNS 应答的插件。可以使用内存缓存。也可以使用 Redis 作为外部缓存。如果缓存命中，则生成应答并跳过后续插件。如果没有命中，则继续执行后续插件，然后在执行序列运行结束后缓存应答。不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
+缓存 DNS 应答的插件。可以使用内存缓存。也可以使用 Redis 作为外部缓存。如果缓存命中，则生成应答并跳过后续插件。如果没有命中，则继续执行后续插件。不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
 
 以下预定义的插件 `tag` 可直接使用:
 
@@ -379,7 +384,7 @@ args:
 tag: ''
 type: 'cache'
 args:
-  size: 1024    # 内存缓存大小。单位: 条。默认: 1024。1w 条缓存大约会占用 1M 内存。
+  size: 1024  # 内存缓存大小。单位: 条。默认: 1024。1w 条缓存大约会占用 1M 内存。
 
   # redis 外部缓存地址。
   # 如果非空，将使用 redis 作为缓存。上面的参数将不会有用。
@@ -389,7 +394,7 @@ args:
   redis: 'redis://localhost:6379/0'
 
   # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
-  # 应答会无视其自身的 TTL 值，在缓存生存 lazy_cache_ttl 秒。
+  # 应答会无视其自身的 TTL 值，在缓存中生存 lazy_cache_ttl 秒。
   # 如果命中过期的应答，则会立即返回 TTL 为 1 的应答，然后后台去更新该应答。
   lazy_cache_ttl: 0
 ```
