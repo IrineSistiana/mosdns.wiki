@@ -1,6 +1,5 @@
 - [可执行插件](#可执行插件)
   - [执行序列](#执行序列)
-    - [插件顺序参考](#插件顺序参考)
     - [sequence 执行序列插件](#sequence-执行序列插件)
   - [blackhole 丢弃或屏蔽请求](#blackhole-丢弃或屏蔽请求)
   - [ecs 为请求附加 ECS](#ecs-为请求附加-ecs)
@@ -10,6 +9,7 @@
     - [forward](#forward)
     - [我该用哪个转发插件](#我该用哪个转发插件)
   - [cache 缓存](#cache-缓存)
+  - [_single_flight 去除重复请求](#_single_flight-去除重复请求)
   - [ipset 写入应答 IP 到系统 IPset](#ipset-写入应答-ip-到系统-ipset)
   - [hosts](#hosts)
   - [ttl 改写应答的生存时间](#ttl-改写应答的生存时间)
@@ -38,7 +38,7 @@
 - 一个可执行插件的 tag。
 - `if`: 有条件执行。
 - `parallel`: 并行执行。
-- `fallback`: 回滚。
+- `fallback`: 回滚执行。
 
 格式说明:
 
@@ -49,7 +49,7 @@
 - 'ecs'
 
 # 可以是 if 条件。
-# 执行方式: 条件为真 -> 执行 `exec` 序列。
+# 执行方式: 条件为真 -> 执行 `exec` 内的序列。
 # 条件必须是匹配器插件的 tag。
 # if 和 if_and 只会生效一个，优先 if。
 - if: # `或`条件。任意匹配器为真即为真。
@@ -70,7 +70,7 @@
       - 'forward_1'
     - - 'ecs_2'     # 执行序列 #2。
       - 'forward_2'
-    # ...
+    # ...           # 不限并行数，可继续添加。
   timeout: 0  # 并行队列超时。单位: 秒。可省略。
               # 默认 0: 使用默认超时策略: 任意队列成功应答后，停止其他队列运行。
               # 如果仅需要获得应答，建议默认，这样可以节省资源。
@@ -95,14 +95,14 @@
 
 两种 `fallback` 机制说明:
 
-- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次错误，则下次请求会一并运行次序列。取最先返回的结果。
-- 快速 fallback: 主序列出错了，或者在 `fast_fallback` 毫秒内无应答，则开始运行次序列。主序列的错误会被马上纠正，比常规 fallback 策略更激进。
+- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次错误，则**下次请求**会一并运行次序列。取最先返回的结果。
+- 快速 fallback: 主序列出错了，或者在 `fast_fallback` 毫秒内无应答，则开始运行次序列。主序列的错误会被**马上纠正**，比常规 fallback 策略更激进。
   - secondary 始终待命: 不管主序列有没有问题，次序列都会和主序列一并执行，其结果将会在需要回滚时(出错或超时)，直接被使用。进一步降低 fallback 的回滚用时。
 - 快速和常规 fallback 可以同时启用。
 
 <details><summary><code>fallback</code>，<code>parallel</code> 内部序列是独立的</summary><br>
 
-`fallback`，`parallel` 里面的执行序列是继承了外层序列的状态，但相互独立的新的序列。在序列内对请求或应答的修改，不会影响其他序列。同样 `_end` `cache` 等能提前终止序列运行的插件，也只会终止自身序列生效，不会对外层序列产生影响。
+`fallback`，`parallel` 里面的执行序列是继承了外层序列的状态，但相互独立的新的序列。在序列内对请求或应答的修改，不会影响其他序列。同样 `_end` 等能提前终止序列运行的插件，也只会终止自身序列生效，不会对外层序列产生影响。
 
 以 `parallel` 为例:
 
@@ -123,31 +123,6 @@
 ```
 
 </details>
-
-### 插件顺序参考
-
-```yaml
-# 转发前处理请求
-- 'hosts/arbitrary'
-- 'ecs'
-- 'cache'
-- if:
-    - 'query_matcher'
-  exec:
-    - 'blackhole/...'
-    - '_end'
-
-# 转发
-- 'forward/fast_forward'
-
-# 转发后处理应答
-- if:
-    - 'response_matcher'
-  exec:
-    - 'blackhole/...'
-    - '_end'
-- 'ttl/ipset/...'
-```
 
 ### sequence 执行序列插件
 
@@ -173,7 +148,7 @@ args:
 以下预定义的插件 `tag` 可直接使用:
 
 - `_drop_response`: 将应答设为空值(丢弃已存在的应答)。
-- `_block_with_empty_response`: 生成 Rcode 为 0 的空应答。
+- `_block_with_empty_response`: 生成 Rcode 为 0 的空应答。(模拟域名存在但没有所请求类型的记录)
 - `_block_with_servfail`: 生成 Rcode 为 2 (SERVFAIL: 服务器失败)应答。
 - `_block_with_nxdomain`: 生成 Rcode 为 3 (NXDOMAIN: 域名不存在)应答。
 
@@ -261,7 +236,6 @@ args:
       trusted: true 
 
   timeout: 5          # 请求超时时间。单位: 秒。默认 5。
-  deduplicate: false  # 是否请求去重。
   ca: [ ]             # 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。为空默认使用系统证书池。
 ```
 
@@ -283,12 +257,6 @@ args:
   - 该参数仅在配置了多个服务器时有效。如果只配置了一个服务器，那么它就是可信服务器。
   - 可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL，不会滥用 NXDOMAIN 之类的错误应答。和服务器有没有污染没有关系。
   - 可以指定多个。务必指定一个(非强制，但强烈建议)。
-- `deduplicate` 请求去重。
-  - `true`: 如果同时收到来自下游的多个相同的请求，则只会将第一个请求送至上游。其他的请求会等待并使用第一个请求的结果。(并不是把重复请求丢弃，对下游无影响)
-  - `false`: 来自下游的每一个请求都会发送至上游服务器。
-  - 如果上游连接可靠，下游存在大量双发或多发，开启后能减少不必要的转发，减少负载。(比如部署在服务器上)
-  - 如果上游连接不可靠，开启后会使情况更糟。(比如本地宽带很糟)
-  - 如果性能不存在问题，则没必要开启这个功能。这个功能主要用于路由或服务器。
 - `max_conns` 最大连接数。
   - 个人用户一般不需要改。服务器建议根据流量大小稍微调高 `max_conns` 至 5~10 或更高。参考值: 最大并发数的十分之一。
 
@@ -326,7 +294,6 @@ args:
   timeout: 5          # 请求超时时间，单位: 秒。
   fastest_ip: false   # 最快 IP 模式。测试所有解析到的 IP 的延时，然后仅返回延时最低的。
                       # (注意: 启用这个功能会导致 DNS 响应时间变长。)
-  deduplicate: false  # 是否请求去重。mosdns 的移植功能，说明详见 `fast_forward` 插件。
   insecure_skip_verify: false  # 禁用 TLS 身份验证。
 ```
 
@@ -349,8 +316,8 @@ args:
 
 ### 我该用哪个转发插件
 
-- 普通个人用户: 建议 `forward` 插件。功能更多。
-- 服务器: 建议 `fast_forward` 插件。大流量场景性能更好。
+- 个人用户: 建议 `forward` 插件。功能更多。
+- 路由器或服务器: 建议 `fast_forward` 插件。性能更好。
 
 以下是一个不正经的性能测试:
 
@@ -372,7 +339,7 @@ args:
 
 ## cache 缓存
 
-缓存 DNS 应答的插件。可以使用内存缓存。也可以使用 Redis 作为外部缓存。如果缓存命中，则生成应答并跳过后续插件。如果没有命中，则继续执行后续插件。不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
+缓存 DNS 应答的插件。可以使用内存缓存。也可以使用 Redis 作为外部缓存。如果缓存命中，则返回应答并跳过后续插件。如果没有命中，则继续执行后续插件。不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
 
 以下预定义的插件 `tag` 可直接使用:
 
@@ -395,13 +362,26 @@ args:
 
   # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
   # 应答会无视其自身的 TTL 值，在缓存中生存 lazy_cache_ttl 秒。
-  # 如果命中过期的应答，则会立即返回 TTL 为 1 的应答，然后后台去更新该应答。
-  lazy_cache_ttl: 0
+  # 如果命中过期的应答，则会立即返回 TTL 为 lazy_cache_reply_ttl 的应答，然后后台去更新该应答。
+  lazy_cache_ttl: 0        # RFC 8767 的建议值 86400（1 天）到 259200（3 天）
+  lazy_cache_reply_ttl: 30 # 返回过期缓存的 TTL。默认 30 (RFC 8767 的建议值)。
 ```
 
-高级操作:
+Tips:
 
 - 让服务器的缓存区分不同地区用户: 只需在 `cache` 前面运行 `ecs`。因为运行到 `cache` 时，不同地区的用户相同的域名请求的是不同的(带有不同的 ECS 地址)，缓存不会被相互覆盖。
+
+## _single_flight 去除重复请求
+
+`_single_flight` 是预定义插件，可直接使用。
+
+如果同时存在多个相同的请求，则只有第一个请求继续执行后续序列。其他的请求会等待并使用第一个请求的结果。(并不是把重复请求丢弃，对下游无影响)
+
+Tips:
+
+- 如果上游连接可靠，下游存在大量双发或多发。使用该插件能减少不必要的转发，减少负载。(比如部署在服务器上)
+- 如果上游连接不可靠，因为该插件会抑制所有重试连接，会使网络情况更糟。(比如本地宽带网络状况很糟)
+- 如果性能不存在问题，则没必要使用这个插件。该插件主要用于路由或服务器。
 
 ## ipset 写入应答 IP 到系统 IPset
 
@@ -419,7 +399,7 @@ args:
 
 - 仅支持 Linux 系统，其他平台使用该插件不报错，但也不会有作用。
 - 插件向表 `set_name` 添加新 IP 时**相当于**执行了 `ipset add <set_name> <IP>/<mask>` 命令。
-- 插件使用 netlink 直接与内核通信，并不会执行 `ipset` 命令，大流量时不会有性能问题。不需要安装 `ipset`。
+- 插件使用 netlink 直接与内核通信，并不会执行 `/sbin/ipset` 命令，大流量时不会有性能问题。
 - 表由用户提前创建。必须为 `hash:net` 类型。必须有默认的非零的 `timeout` 属性。
 
 创建 ipset 表命令示例:
@@ -477,7 +457,7 @@ args:
   maximum_ttl: 3600 # 最大TTL。如果非零，大于这个数的应答的TTL会被修改成这个值。
 ```
 
-经常用在 `forward` 插件后面改写上游应答的 TTL。
+经常用在 `forward/fast_forward` 插件后面改写上游应答的 TTL。
 
 ```yaml
 - 'forward'
@@ -564,12 +544,11 @@ args:
 - `doh` 为 RFC 8844 标准。支持 `GET` 和 `POST`，支持 HTTP/2。
 - `http` 是没有 TLS 的 `doh`，需配合 HTTPS 反向代理使用。
 - `timeout`: 这个值限定了收到的请求的最长处理时间。如果处理请求的执行序列用时超过这个时间，会被强制终止，并返回一个超时错误。
-- `max_concurrent_queries`: 是软限制。溢出的请求不会立即被丢弃，而是进入等待。如果直到 `timeout` 超时还没有被处理，会被丢弃。一个插件内启动的所有服务器共享这个限制。
+- `max_concurrent_queries`: 最大并发处理请求数。一个插件内启动的所有服务器共享这个限制。这是软限制，溢出的请求不会立即被丢弃，而是进入等待，如果直到 `timeout` 超时还没有被处理，才会被丢弃。但如果等待的请求数超过该值的三倍，则新请求会被立即丢弃。
 
 # 匹配器插件
 
-- 匹配器插件匹配请求和应答状态，返回 `true` or `false`。
-- 一个匹配器插件内有多个匹配条件。默认是逻辑"或"，满足任意条件即为 `true`。如果需要逻辑"与"，设置 `logical_and: true`。
+匹配器插件匹配请求和应答状态，返回 `true` or `false`。
 
 ## query_matcher 匹配请求的特征
 
@@ -593,7 +572,7 @@ args:
   client_ip:                # 匹配客户端 IP 。这是个 `IP 匹配器`。详见下文。
     - '192.168.1.1/24'
     - 'ext:./private_ip.list'
-  logical_and: false        # 逻辑"与"模式。必须满足所有匹配条件这个匹配器才会返回 `true`。
+  logical_and: false        # 逻辑"与"模式。必须满足所有匹配条件才会返回 `true`。
 ```
 
 ## response_matcher 匹配应答的特征
@@ -615,7 +594,7 @@ args:
   cname:                    # 匹配应答 CNAME 域名。这是个`域名匹配器`。详见下文。
     - 'google.com'
     - 'ext:./geosite.dat:cn'
-  logical_and: false        # 逻辑"与"模式。必须满足所有匹配条件这个匹配器才会返回 `true`。
+  logical_and: false        # 逻辑"与"模式。必须满足所有匹配条件才会返回 `true`。
 ```
 
 Tips: CNAME 记录可能有助于识别该域名背后的关联域名，比如 CDN。
@@ -659,6 +638,7 @@ full:www.google.com
 性能:
 
 - `domain` 和 `full` 匹配使用 HashMap，O(1) 复杂度，因此载入再多的域名匹配也几乎不会消耗 CPU。性能远远(几个数量级)高于 dnsmasq 的 `server` 遍历匹配。有关 dnsmasq 的性能问题详见 dnsmasq-china-list 的讨论 [dnsmasq不支持配置大量server记录](https://github.com/felixonmars/dnsmasq-china-list/issues/227)
+- `keyword` 和 `regexp` 匹配复杂度为线性。
 - 每载入 1w 域名约占用 1m 内存。
 - 即使是嵌入式设备只要内存不是非常的小，也可以放心使用像 [oisd full domains](https://oisd.nl/downloads) 这种百万数量级的域名表。
 

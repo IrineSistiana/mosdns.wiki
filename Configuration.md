@@ -1,16 +1,13 @@
 # 如何配置 mosdns
 
 - [如何配置 mosdns](#如何配置-mosdns)
-  - [yaml 配置文件格式简介](#yaml-配置文件格式简介)
   - [基本配置文件格式](#基本配置文件格式)
   - [配置模板](#配置模板)
     - [并发 IP 分流示例(执行序列片段)](#并发-ip-分流示例执行序列片段)
 
-## yaml 配置文件格式简介
-
-mosdns 的配置文件格式是 yaml。格式可自行搜索。
-
 ## 基本配置文件格式
+
+mosdns 的配置文件格式是 yaml。格式可自行搜索。以下是配置文件最基本的四大类:
 
 ```yaml
 log:                  # 日志设置
@@ -55,12 +52,12 @@ log:
   file: ''
 
 plugin:
-  - tag: main_server
+  - tag: main_server          # 服务器插件
     type: server
     args:
       entry:
-        - _default_cache
-        - forward_google
+        - _default_cache      # 启用缓存
+        - forward_google      # 转发至 google
       server:
         - protocol: udp
           addr: 127.0.0.1:53
@@ -101,7 +98,7 @@ plugin:
       entry:
         - _default_cache  # 启用缓存
         - main_sequence   # 分流逻辑
-      server:       # 监听地址与协议。可按序增减。
+      server:       # 服务器监听地址与协议。
         - protocol: udp
           addr: 127.0.0.1:53
         - protocol: tcp
@@ -198,9 +195,9 @@ plugin:
 
 ### 并发 IP 分流示例(执行序列片段)
 
-<details><summary>利用 fallback 实现分流。可有效避免本地上游被远程上游抢答。点击展开</summary><br>
+<details><summary>利用 fallback 实现分流。点击展开</summary><br>
 
-并发请求 local 和 remote。相比上文"顺序 IP 分流"的方案延时更低。但分流结果可能会受到延时的影响而发生变换。分流原理详见 fallback 的工作流程。
+并发请求 local 和 remote。相比上文"顺序 IP 分流"的方案延时更低。相比其他并发分流方案 (如 ChinaDNS 等)可有效避免本地上游因网络延时波动被远程上游抢答分流原理请参考 fallback 的工作流程。
 
 ```yaml
 - primary:

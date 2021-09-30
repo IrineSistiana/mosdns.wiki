@@ -16,36 +16,29 @@
 
 ## 功能概述
 
-mosdns 是一个插件化"可编程"的 DNS 转发/分流器。举个例子，mosdns 可以同时实现以下功能:
-
-1. 将广告域名表中的域名用 NXDOMAIN 屏蔽。
-2. 将域名表 B 中的域名附加 ECS 后转发至服务器 S。然后修改应答的 TTL。
-3. 将来自客户 C 的请求转发至服务器 X。
-4. 将...的请求进行...的操作。(各种各样的组合)
-
-mosdns 可以一步满足一些简单的自定义转发操作和流程而无需使用多个 DNS 程序套娃。
+mosdns 是一个插件化"可编程"的 DNS 转发/分流器。功能被细化为独立的插件，用户可按序拼接插件，搭建专属于自己的 DNS 转发器。
 
 ## 插件概述
 
 以下是自带插件的功能。详细参数说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
 
 - 服务器插件:
-  - `server`: 可以启动各种协议的 DNS 服务器。支持 UDP, TCP, DoT, DoH(RFC 8484) 以及 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
+  - `server`: 启动 DNS 服务器。支持 UDP, TCP, DoT, DoH(RFC 8484) 以及 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
 - 匹配器插件:
-  - `query_matcher`: 可以匹配请求的来源 IP，域名，QTYPE 和 QCLASS。
-  - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
+  - `query_matcher`: 匹配请求的来源 IP，域名，QTYPE 和 QCLASS。
+  - `response_matcher`: 匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
 - 可执行插件:
   - 转发请求至上游服务器: 有两个插件，均支持 UDP，TCP，DoT，DoH 协议。
     - `forward`: 还支持 bootstrap，IP 测速，最新的 DoQ 协议。
     - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
-  - `cache`: 可以缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
-  - `ecs`: 可以在请求上附加 ECS。可以自动使用客户的 IP 地址。可以使用预设地址。支持自定义地址掩码长度。
+  - `cache`: 缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
+  - `ecs`: 在请求上附加 ECS。可以自动使用客户的 IP 地址。可以使用预设地址。支持自定义地址掩码长度。
   - `_no_ecs`: 删除 ECS。
-  - `blackhole`: 可以丢弃应答。返回空应答，常用于屏蔽 IPv6，广告域名等。返回特定 IP，在其他软件这个功能可能叫做 `fake ip`。
+  - `blackhole`: 丢弃应答。返回空应答，常用于屏蔽 IPv6，广告域名等。返回特定 IP，在其他软件这个功能可能叫做 `fake ip`。
   - `hosts`: hosts 功能。支持多 IP。支持正则匹配等多种匹配模式。
-  - `ipset`: 可以将应答 IP 写入 ipset `hash:net` 类型的表。
-  - `ttl`: 可以改写应答的 TTL。
-  - `arbitrary`: 可以自定义构建并返回包含任意记录的应答。
+  - `ipset`: 将应答 IP 写入 ipset `hash:net` 类型的表。
+  - `ttl`: 修改应答的 TTL。
+  - `arbitrary`: 自定义构建并返回包含任意记录的应答。
 
 如果自带插件无法满足需求，还可以添加自己编写的插件到 mosdns 内，只需实现相应 interface 即可。详见: [wiki/AddNewPlugin](https://github.com/IrineSistiana/mosdns/wiki/AddNewPlugin)
 
@@ -53,7 +46,7 @@ mosdns 可以一步满足一些简单的自定义转发操作和流程而无需�
 
 配置说明和示例，详见: [wiki/Configuration](https://github.com/IrineSistiana/mosdns/wiki/Configuration)
 
-还有一个免配置版本: [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)。整合 mosdns 常用功能和分流逻辑。无需配置文件，一键安装，开箱即用。
+还有一个免配置的分流版本: [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)。整合 mosdns 常用功能和分流逻辑。无需配置文件，一键安装，开箱即用。
 
 ## 安装
 
