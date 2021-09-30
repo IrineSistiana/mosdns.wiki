@@ -316,8 +316,8 @@ args:
 
 ### 我该用哪个转发插件
 
-- 个人用户: 建议 `forward` 插件。功能更多。
-- 路由器或服务器: 建议 `fast_forward` 插件。性能更好。
+- 路由器或服务器或使用 TCP/DoT 协议的用户: 建议 `fast_forward` 插件。性能更好。
+- 其他: 建议 `forward` 插件。功能更多。
 
 以下是一个不正经的性能测试:
 
@@ -354,16 +354,15 @@ args:
   size: 1024  # 内存缓存大小。单位: 条。默认: 1024。1w 条缓存大约会占用 1M 内存。
 
   # redis 外部缓存地址。
-  # 如果非空，将使用 redis 作为缓存。上面的参数将不会有用。
-  # 缓存大小，清除方式等，全部由 redis 控制。需在 redis 里设置。
+  # 如果非空，将使用 redis 作为缓存。size 参数将不会有用。缓存大小由 redis 控制。
   # TCP 连接: `redis://<user>:<password>@<host>:<port>/<db_number>`
   # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
   redis: 'redis://localhost:6379/0'
 
-  # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
+  # 设定。单位: 秒。默认: 0 (禁用 lazy cache)。
   # 应答会无视其自身的 TTL 值，在缓存中生存 lazy_cache_ttl 秒。
   # 如果命中过期的应答，则会立即返回 TTL 为 lazy_cache_reply_ttl 的应答，然后后台去更新该应答。
-  lazy_cache_ttl: 0        # RFC 8767 的建议值 86400（1 天）到 259200（3 天）
+  lazy_cache_ttl: 0        # lazy cache 生存时间。RFC 8767 的建议值 86400（1天）~ 259200（3天）
   lazy_cache_reply_ttl: 30 # 返回过期缓存的 TTL。默认 30 (RFC 8767 的建议值)。
 ```
 
@@ -381,7 +380,7 @@ Tips:
 
 - 如果上游连接可靠，下游存在大量双发或多发。使用该插件能减少不必要的转发，减少负载。(比如部署在服务器上)
 - 如果上游连接不可靠，因为该插件会抑制所有重试连接，会使网络情况更糟。(比如本地宽带网络状况很糟)
-- 如果性能不存在问题，则没必要使用这个插件。该插件主要用于路由或服务器。
+- 如果性能不存在问题，则没必要使用这个插件。该插件主要用于服务器。
 
 ## ipset 写入应答 IP 到系统 IPset
 
@@ -638,7 +637,7 @@ full:www.google.com
 性能:
 
 - `domain` 和 `full` 匹配使用 HashMap，O(1) 复杂度，因此载入再多的域名匹配也几乎不会消耗 CPU。性能远远(几个数量级)高于 dnsmasq 的 `server` 遍历匹配。有关 dnsmasq 的性能问题详见 dnsmasq-china-list 的讨论 [dnsmasq不支持配置大量server记录](https://github.com/felixonmars/dnsmasq-china-list/issues/227)
-- `keyword` 和 `regexp` 匹配复杂度为线性。
+- `keyword` 和 `regexp` 匹配复杂度为**线性**。
 - 每载入 1w 域名约占用 1m 内存。
 - 即使是嵌入式设备只要内存不是非常的小，也可以放心使用像 [oisd full domains](https://oisd.nl/downloads) 这种百万数量级的域名表。
 
