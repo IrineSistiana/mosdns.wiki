@@ -3,8 +3,6 @@
 - [如何添加新插件](#如何添加新插件)
   - [1. 实现插件](#1-实现插件)
   - [2. 注册插件](#2-注册插件)
-    - [如果插件需要通过配置文件配置](#如果插件需要通过配置文件配置)
-    - [如果插件不需要配置文件](#如果插件不需要配置文件)
   - [3. 启用插件](#3-启用插件)
 - [其他](#其他)
   - [动态插件](#动态插件)
@@ -19,19 +17,7 @@
 
 ## 2. 注册插件
 
-### 如果插件需要通过配置文件配置
-
 可参考实现了 `ExecutablePlugin` 接口的 `sleep` 插件。`dispatcher/plugin/executable/sleep/sleep.go`:
-
-1. 实现接口
-2. 使用 `handler.RegInitFunc(PluginType, Init, func() interface{} { return new(Args) })` 注册插件的类别以及参数。即可通过配置文件初始化插件实例。
-
-### 如果插件不需要配置文件
-
-可参考实现了 `ExecutablePlugin` 接口的 `_no_edns` 插件。`dispatcher/plugin/executable/ecs/ecs.go`:
-
-1. 实现接口
-2. 使用 `handler.MustRegPlugin(&noECS{BP: handler.NewBP("_no_ecs", PluginType)}, true)` 在 `init()` 直接注册一个插件实例。
 
 ## 3. 启用插件
 
