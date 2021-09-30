@@ -13,6 +13,7 @@
   - [ipset 写入应答 IP 到系统 IPset](#ipset-写入应答-ip-到系统-ipset)
   - [hosts](#hosts)
   - [ttl 改写应答的生存时间](#ttl-改写应答的生存时间)
+  - [bufsize 限制请求的 EDNS0 的 UDP 负载大小](#bufsize-限制请求的-edns0-的-udp-负载大小)
   - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
   - [sleep 延时执行](#sleep-延时执行)
 - [服务插件](#服务插件)
@@ -461,6 +462,19 @@ args:
 ```yaml
 - 'forward'
 - 'ttl'
+```
+
+## bufsize 限制请求的 EDNS0 的 UDP 负载大小
+
+bufsize 限制请求的 EDNS0 UDP 负载大小。可以防止 UDP 碎片。
+
+参数说明:
+
+```yaml
+tag: ''
+type: 'bufsize'
+args:
+  size: 512 # EDNS0 UDP 负载大小。默认 512。最大 4096。
 ```
 
 ## arbitrary 返回任意应答 (实验性)
