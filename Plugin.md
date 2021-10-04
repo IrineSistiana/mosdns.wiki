@@ -9,7 +9,7 @@
     - [forward](#forward)
     - [我该用哪个转发插件](#我该用哪个转发插件)
   - [cache 缓存](#cache-缓存)
-  - [_single_flight 去除重复请求](#_single_flight-去除重复请求)
+  - [single_flight 去除重复请求](#single_flight-去除重复请求)
   - [ipset 写入应答 IP 到系统 IPset](#ipset-写入应答-ip-到系统-ipset)
   - [hosts](#hosts)
   - [ttl 改写应答的生存时间](#ttl-改写应答的生存时间)
@@ -92,7 +92,7 @@
   always_standby: true # 快速 fallback secondary 始终待命。可省略。
 ```
 
-`_end` 是一个预定义插件，可以中止执行序列运行。
+`_end` 是一个预初始化插件，可以中止执行序列运行。
 
 两种 `fallback` 机制说明:
 
@@ -129,7 +129,7 @@
 
 `sequence` 将一条执行序列包装成可执行插件。方便重复使用。
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -146,14 +146,14 @@ args:
 
 ## blackhole 丢弃或屏蔽请求
 
-以下预定义的插件 `tag` 可直接使用:
+以下预初始化的插件 `tag` 可直接使用:
 
 - `_drop_response`: 将应答设为空值(丢弃已存在的应答)。
 - `_block_with_empty_response`: 生成 Rcode 为 0 的空应答。(模拟域名存在但没有所请求类型的记录)
 - `_block_with_servfail`: 生成 Rcode 为 2 (SERVFAIL: 服务器失败)应答。
 - `_block_with_nxdomain`: 生成 Rcode 为 3 (NXDOMAIN: 域名不存在)应答。
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -180,7 +180,7 @@ args:
 
 ## ecs 为请求附加 ECS
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -204,7 +204,7 @@ args:
 
 ## _no_ecs 删除 ECS
 
-删除请求和应答(如果有)的 ECS。`_no_ecs` 是预定义插件的 tag，可直接使用。
+删除请求和应答(如果有)的 ECS。`_no_ecs` 是预初始化插件的 tag，可直接使用。
 
 ## 转发请求
 
@@ -217,7 +217,7 @@ args:
 
 mosdns 自带模块。
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -265,7 +265,7 @@ args:
 
 使用了 AdguardHome 的请求模块 [AdguardTeam/dnsproxy/upstream](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。可使用部分 AdguardHome 的功能: bootstrap 和 fastest_ip (IP 测速)。
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -317,16 +317,17 @@ args:
 
 ### 我该用哪个转发插件
 
-- 路由器或服务器或使用 TCP/DoT 协议的用户: 建议 `fast_forward` 插件。性能更好。
-- 其他: 建议 `forward` 插件。功能更多。
+- 偏向性能: 建议 `fast_forward` 插件。
+- 偏向功能: 建议 `forward` 插件。
 
-以下是一个不正经的性能测试:
+以下是这两个插件和其他常见 DNS 服务器之间的性能测试:
 
 环境:
 
 - CPU: **单核** i7-7700HQ @ 2.80Ghz (有 AES 硬件加速)。
 - 同机回环 io，没有延时。并发 32 个请求。
-- 所有软件都是最简配置，仅转发至一个上游。没有启用其他功能。
+- 所有软件都是最简配置，仅转发至一个上游。没有启用其他功能 (cache 等)。
+- 测试程序是自己临时写的。测试非常不正经。仅供参考。
 
 |     | `forward` | `fast_forward` | dnsproxy | smartdns | overture | dnsmasq |
 | --- | --------- | -------------- | -------- | -------- | -------- | ------- |
@@ -342,11 +343,11 @@ args:
 
 缓存 DNS 应答的插件。可以使用内存缓存。也可以使用 Redis 作为外部缓存。如果缓存命中，则返回应答并跳过后续插件。如果没有命中，则继续执行后续插件。不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
 
-以下预定义的插件 `tag` 可直接使用:
+以下预初始化的插件 `tag` 可直接使用:
 
 - `_default_cache`: 默认配置的内存缓存。
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -371,21 +372,32 @@ Tips:
 
 - 让服务器的缓存区分不同地区用户: 只需在 `cache` 前面运行 `ecs`。因为运行到 `cache` 时，不同地区的用户相同的域名请求的是不同的(带有不同的 ECS 地址)，缓存不会被相互覆盖。
 
-## _single_flight 去除重复请求
+## single_flight 去除重复请求
 
-`_single_flight` 是预定义插件，可直接使用。
+如果同时有多个相同的请求经过 `single_flight` ，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。
 
-如果同时存在多个相同的请求，则只有第一个请求继续执行后续序列。其他的请求会等待并使用第一个请求的结果。(并不是把重复请求丢弃，对下游无影响)
+`single_flight` 插件不可重复使用。执行序列如有多个地方需要去重，必须初始化多个 `single_flight` 实例。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'single_flight'
+    #  没有参数。初始化实例即可。
+```
+
+`_single_flight` 是预初始化插件，可直接使用。(但切记不可重复使用)
 
 Tips:
 
+- `single_flight` 用于抑制向上游发送重复请求。但并不是把下游的重复请求丢弃，因此对下游无影响。
 - 如果上游连接可靠，下游存在大量双发或多发。使用该插件能减少不必要的转发，减少负载。(比如部署在服务器上)
 - 如果上游连接不可靠，因为该插件会抑制所有重试连接，会使网络情况更糟。(比如本地宽带网络状况很糟)
 - 如果性能不存在问题，则没必要使用这个插件。该插件主要用于服务器。
 
 ## ipset 写入应答 IP 到系统 IPset
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -413,7 +425,7 @@ ipset create <set_name6> hash:net hashsize 4096 family inet6 timeout 86400 maxel
 
 手动设定域名的 IP。如果 hosts 中存在记录，则生成应答并跳过后续插件。如果没有，则继续执行后续插件。
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -447,7 +459,7 @@ regexp:^dns\.google$ 8.8.8.8
 
 ## ttl 改写应答的生存时间
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -468,7 +480,7 @@ args:
 
 bufsize 限制请求的 EDNS0 UDP 负载大小。可以防止 UDP 碎片。
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -481,7 +493,7 @@ args:
 
 该插件可用于构建任意应答。
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -516,7 +528,7 @@ example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. 
 
 ## sleep 延时执行
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -531,7 +543,7 @@ args:
 
 ## server 启动 DNS/DoT/DoH 服务器
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -565,13 +577,13 @@ args:
 
 ## query_matcher 匹配请求的特征
 
-以下预定义的插件 `tag` 可直接使用:
+以下预初始化的插件 `tag` 可直接使用:
 
 - `_qtype_AAAA`: QTYPE 是 AAAA。
 - `_qtype_A_AAAA`: QTYPE 是 A 或 AAAA。
 - `_query_is_common`: 常见请求类型。(QTYPE 是 A 或 AAAA 并且 QCLASS 是 INET)
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''
@@ -590,11 +602,11 @@ args:
 
 ## response_matcher 匹配应答的特征
 
-以下预定义的插件 `tag` 可直接使用:
+以下预初始化的插件 `tag` 可直接使用:
 
 - `_response_rcode_success`: 应答的 `RCODE` 是 0。
 
-参数说明:
+初始化参数说明:
 
 ```yaml
 tag: ''

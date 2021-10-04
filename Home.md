@@ -32,7 +32,7 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。功能被细化�
     - `forward`: 还支持 bootstrap，IP 测速，最新的 DoQ 协议。
     - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
   - `cache`: 缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
-  - `_single_flight`: 去除重复请求。
+  - `single_flight`: 去除重复请求。
   - `bufsize`: 限制请求的 EDNS0 的 UDP 负载大小
   - `ecs`: 在请求上附加 ECS。可以自动使用客户的 IP 地址。可以使用预设地址。支持自定义地址掩码长度。
   - `_no_ecs`: 删除 ECS。
