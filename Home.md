@@ -23,20 +23,20 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。功能被细化�
 以下是自带插件的功能。详细参数说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
 
 - 服务器插件:
-  - `server`: 启动 DNS 服务器。支持 UDP, TCP, DoT, DoH(RFC 8484) 以及 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
+  - `server`: 可以启动 DNS 服务器。支持 UDP, TCP, DoT, DoH(RFC 8484) 以及 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
 - 匹配器插件:
-  - `query_matcher`: 匹配请求的来源 IP，域名，QTYPE 和 QCLASS。
-  - `response_matcher`: 匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
+  - `query_matcher`: 可以匹配请求的来源 IP，域名，QTYPE 和 QCLASS。
+  - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
 - 可执行插件:
   - 转发请求至上游服务器: 有两个插件，均支持 UDP，TCP，DoT，DoH 协议。
     - `forward`: 还支持 bootstrap，IP 测速，最新的 DoQ 协议。
     - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
-  - `cache`: 缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
-  - `single_flight`: 去除重复请求。
-  - `bufsize`: 限制请求的 EDNS0 的 UDP 负载大小
-  - `ecs`: 在请求上附加 ECS。可以自动使用客户的 IP 地址。可以使用预设地址。支持自定义地址掩码长度。
-  - `_no_ecs`: 删除 ECS。
-  - `blackhole`: 丢弃应答。返回空应答，常用于屏蔽 IPv6，广告域名等。返回特定 IP，在其他软件这个功能可能叫做 `fake ip`。
+  - `cache`: 可以缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
+  - `single_flight`: 可以去除重复请求。
+  - `bufsize`: 可以限制请求的 EDNS0 的 UDP 负载大。
+  - `ecs`: 可以在请求上附加 ECS。可以自动使用客户的 IP 地址。可以使用预设地址。支持自定义地址掩码长度。
+  - `_no_ecs`: 可以删除 ECS。
+  - `blackhole`: 可以丢弃应答、返回空应答、返回特定 IP(在其他软件这个功能可能叫做 `fake ip`)。常用于屏蔽 IPv6，广告域名等。
   - `hosts`: hosts 功能。支持多 IP。支持正则匹配等多种匹配模式。
   - `ipset`: 将应答 IP 写入 ipset `hash:net` 类型的表。
   - `ttl`: 修改应答的 TTL。
@@ -48,7 +48,11 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。功能被细化�
 
 配置说明和示例，详见: [wiki/Configuration](https://github.com/IrineSistiana/mosdns/wiki/Configuration)
 
-还有一个免配置的分流版本: [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)。整合 mosdns 常用功能和分流逻辑。无需配置文件，一键安装，开箱即用。
+还有一个免配置的命令行精简版: [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)。
+
+- 包括了 mosdns 的常用功能(缓存, hosts, 修改应答的 TTL 等)。
+- 可选类似 ChinaDNS 的分流功能。可以同时根据域名和 IP 分流，更准确。
+- 无需配置文件，只需一行命令。同样支持多平台一键安装跟随系统自启。开箱三分钟即可使用。
 
 ## 安装
 
@@ -59,7 +63,7 @@ windows 的 release 包中自带一个服务控制脚本: `service_control.bat`�
 1. 下载 release 预编译包，并将里面所有文件解压。
 2. 准备好配置文件 `config.yaml` 和相关资源文件(如果有)，和 `mosdns` 放在同一目录。
 3. 以管理员权限运行 `service_control.bat`。安装。
-4. 安装 [YogaDNS](https://yogadns.com/)。将 mosdns 的监听地址设为服务器地址。
+4. 将系统 DNS 服务器的地址设成 mosdns 的监听地址。可以使用 [YogaDNS](https://yogadns.com/)。非开源，但是免费而且很好用。
 
 ### Openwrt init 脚本安装教程
 
@@ -85,7 +89,7 @@ chmod 755 /etc/init.d/mosdns-init-openwrt
 
 ### 命令行一键安装(多平台通用)
 
-在 `Windows XP+, Linux/(systemd | Upstart | SysV), and OSX/Launchd` 平台。可以使用 `mosdns -s install` 命令一键将 mosdns 安装至系统服务。`-s` 用法详见下文[命令帮助](#命令帮助)。
+在 `Windows XP+, Linux/(systemd | Upstart | SysV), and OSX/Launchd` 平台。可以使用 `mosdns -s install -c config.yaml` 命令一键将 mosdns 安装至系统服务。`-s` 用法详见下文[命令帮助](#命令帮助)。
 
 ### Docker
 
