@@ -644,9 +644,9 @@ v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满
 文本域名数据一条规则一行。有多种匹配模式可用:
 
 - 以 `domain:` 开头(默认，可省略)，域匹配。
+- 以 `full:` 开头，完整匹配。
 - 以 `keyword:` 开头，关键字匹配。
 - 以 `regexp:` 开头，正则匹配(Golang 标准)。
-- 以 `full:` 开头，完整匹配。
 
 ```txt
 google.com
@@ -664,10 +664,10 @@ full:www.google.com
 
 性能:
 
-- `domain` 和 `full` 匹配使用 HashMap，O(1) 复杂度，因此载入再多的域名匹配也几乎不会消耗 CPU。性能远远(几个数量级)高于 dnsmasq 的 `server` 遍历匹配。有关 dnsmasq 的性能问题详见 dnsmasq-china-list 的讨论 [dnsmasq不支持配置大量server记录](https://github.com/felixonmars/dnsmasq-china-list/issues/227)
-- `keyword` 和 `regexp` 匹配复杂度为**线性**。
+- `domain` 和 `full` 匹配使用 HashMap，O(1) 复杂度。载入再多的域名匹配也几乎不消耗 CPU。
 - 每载入 1w 域名约占用 1m 内存。
-- 即使是嵌入式设备只要内存不是非常的小，也可以放心使用像 [oisd full domains](https://oisd.nl/downloads) 这种百万数量级的域名表。
+- 即使是嵌入式设备，只要内存不是非常的小，也可以使用像 [oisd](https://oisd.nl/downloads)里的 `domains full` 这种百万数量级的广告域名屏蔽表。
+- `keyword` 和 `regexp` 匹配复杂度为线性。
 
 ## IP 匹配器
 
@@ -685,7 +685,7 @@ full:www.google.com
 
 性能:
 
-- 二分搜索。非线性复杂度。载入再多的 IP 也几乎没有任何性能消耗。
+- O(log_2(n))
 - 每载入 1w IP 约占用 256KB 内存。
 
 ---
