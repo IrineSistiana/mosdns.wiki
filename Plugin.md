@@ -23,6 +23,8 @@
   - [response_matcher 匹配应答的特征](#response_matcher-匹配应答的特征)
   - [域名匹配器](#域名匹配器)
   - [IP 匹配器](#ip-匹配器)
+- [补充](#补充)
+  - [域名匹配规则](#域名匹配规则)
 
 ---
 
@@ -363,10 +365,11 @@ args:
   # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
   redis: 'redis://localhost:6379/0'
 
-  # 设定。单位: 秒。默认: 0 (禁用 lazy cache)。
+  # lazy cache 设定。
   # 应答会无视其自身的 TTL 值，在缓存中生存 lazy_cache_ttl 秒。
   # 如果命中过期的应答，则会立即返回 TTL 为 lazy_cache_reply_ttl 的应答，然后后台去更新该应答。
-  lazy_cache_ttl: 0        # lazy cache 生存时间。RFC 8767 的建议值 86400（1天）~ 259200（3天）
+  lazy_cache_ttl: 0        # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
+                                  # RFC 8767 的建议值 86400（1天）~ 259200（3天）
   lazy_cache_reply_ttl: 30 # 返回过期缓存的 TTL。默认 30 (RFC 8767 的建议值)。
 ```
 
@@ -378,7 +381,7 @@ Tips:
 
 如果同时有多个相同的请求经过 `single_flight` ，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。
 
-`single_flight` 插件不可重复使用。执行序列如有多个地方需要去重，必须初始化多个 `single_flight` 实例。
+`single_flight` 插件**不可重复使用**。执行序列如有多个地方需要去重，必须初始化多个 `single_flight` 实例。否则逻辑会错乱。
 
 初始化参数说明:
 
@@ -388,7 +391,7 @@ type: 'single_flight'
     #  没有参数。初始化实例即可。
 ```
 
-`_single_flight` 是预初始化插件，可直接使用。(但切记不可重复使用)
+`_single_flight` 是一个预初始化插件，可直接使用。(但切记不可重复使用)
 
 Tips:
 
@@ -438,22 +441,21 @@ args:
     - 'ext:./hosts'                # 可以 `ext:` 为前缀，从外部文件导入。
 ```
 
-格式: 域名在前，IP 在后。支持一行多个 IP，支持 IPv6。支持多行合并。
+格式:
 
-- 以 `full:` 开头(默认，可省略)，完整匹配。
-- 以 `domain:` 开头，域匹配。
-- 以 `keyword:` 开头，关键字匹配。
-- 以 `regexp:` 开头，正则匹配(Golang 标准)。
+- 域名规则在前，IP 在后。支持一行多个 IP，支持 IPv6。支持多行合并。
+- 如果域名规则的类型被省略，则默认是 `full` 完整匹配。
+- 域名匹配规则说明详见: [这里](#域名匹配规则)
 
 格式示例:
 
 ```txt
 # 支持一行多个 IP
-dns.google 8.8.8.8 2001:4860:4860::8888 
+dns.google 8.8.8.8 2001:4860:4860::8888 ...
 # 支持多行合并，会和上面的数据合并在一起，而不是覆盖。
 dns.google 8.8.4.4   
 
-# 其他的匹配方式
+# 其他域名规则类型
 domain:dns.cloudflare.com 104.16.133.229
 keyword:dns.google 8.8.8.8
 regexp:^dns\.google$ 8.8.8.8
@@ -517,12 +519,10 @@ dns.google  IN        AAAA    ANSWER    dns.google. IN AAAA 2001:4860:4860::8888
 example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. username.example.com. ( 2020091025 7200 3600 1209600 3600 )
 ```
 
-- `qName`: 请求的域名。可选多种匹配模式:
-  - 以 `full:` 开头(默认，可省略)，完整匹配。
-  - 以 `domain:` 开头，域匹配。
-  - 以 `keyword:` 开头，关键字匹配。
-  - 以 `regexp:` 开头，正则匹配(Golang 标准)。
-- `qClass`, `qType`: 请求的类型。可以是字符，比如 `A`，`AAAA` 等，必须大写，支持几乎所有类型。如果遇到不支持，也可以换成对应数字。
+- `qName`: 请求的域名的匹配规则。可选多种匹配模式:
+  - 如果域名规则的类型被省略，则默认是 `full` 完整匹配。
+  - 域名匹配规则详见: [这里](#域名匹配规则)
+- `qClass`, `qType`: 请求的类型。可以是字符，比如 `A`，`AAAA` 等，必须大写，理论上支持所有类型。如果遇到不支持，也可以换成对应数字。
 - `section`: 该资源记录在应答的位置。可以是 `ANSWER`, `NS`, `EXTRA`。
 - `RFC 1035 resource record`: RFC 1035 格式的资源记录 (resource record)。不支持换行，域名不支持缩写。具体格式可以参考 [Zone file](https://en.wikipedia.org/wiki/Zone_file) 或自行搜索。
 
@@ -633,41 +633,19 @@ Tips: CNAME 记录可能有助于识别该域名背后的关联域名，比如 C
 ```yaml
 # 可以是文本数据。格式详见下文。
 - 'google.com'
+- 'keyword:google'
+- 'regexp:.+\.google\.com$'
 
 # 可以是外部文件，用 `ext:` 作为前缀。
 - 'ext:./dnsmasq-china-list'    # 可以是包含多条文本数据的纯文本文件。
 - 'ext:./geosite.dat:cn'        # 可以是 v2ray 域名数据文件。需用 `:` 指明类别。
 ```
 
+文本域名数据一条规则一行。如果域名规则的类型被省略，则默认是 `domain` 域匹配。
+
+域名匹配规则说明详见: [这里](#域名匹配规则)
+
 v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满足所有 `@attr` 的域名规则才会被使用。e.g. `geosite.dat:us@attr1@attr2`
-
-文本域名数据一条规则一行。有多种匹配模式可用:
-
-- 以 `domain:` 开头(默认，可省略)，域匹配。
-- 以 `full:` 开头，完整匹配。
-- 以 `keyword:` 开头，关键字匹配。
-- 以 `regexp:` 开头，正则匹配(Golang 标准)。
-
-```txt
-google.com
-
-# 其他匹配方式
-keyword:google
-regexp:www\.google\.com$
-full:www.google.com
-```
-
-兼容性:
-
-- 和常见域名表都兼容。比如: [dnsmasq-china-list](https://github.com/felixonmars/dnsmasq-china-list)。(因为 `domain:` 可以省略)
-- 和展开后的(去掉 `include:` 的) [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community#structure-of-data) 的数据兼容。
-
-性能:
-
-- `domain` 和 `full` 匹配使用 HashMap，O(1) 复杂度。载入再多的域名匹配也几乎不消耗 CPU。
-- 每载入 1w 域名约占用 1m 内存。
-- 即使是嵌入式设备，只要内存不是非常的小，也可以使用像 [oisd](https://oisd.nl/downloads)里的 `domains full` 这种百万数量级的广告域名屏蔽表。
-- `keyword` 和 `regexp` 匹配复杂度为线性。
 
 ## IP 匹配器
 
@@ -691,3 +669,21 @@ full:www.google.com
 ---
 
 到底了！没有找到想要的功能么？提交一个 [Feature request](https://github.com/IrineSistiana/mosdns/issues/new?assignees=&labels=&template=feature_request.md&title=%5BFeature+request%5D)。
+
+# 补充
+
+## 域名匹配规则
+
+域名规则有多个类型:
+
+- 以 `domain:` 开头，域匹配。e.g: `google.com` 会匹配自身，以及其子域名 `www.google.com`, `maps.google.com` 等。
+- 以 `full:` 开头，完整匹配。e.g: `google.com` 只会匹配自身。
+- 以 `keyword:` 开头，关键字匹配。e.g: `google.com` 会匹配包含这个字段的域名，如 `google.com.hk`, `www.google.com.hk`。
+- 以 `regexp:` 开头，正则匹配([Golang 标准](https://github.com/google/re2/wiki/Syntax))。e.g: `.+\.google\.com$`。
+
+性能:
+
+- `domain` 和 `full` 匹配使用 HashMap，O(1) 复杂度。载入再多的域名匹配也几乎不消耗 CPU。
+- 每载入 1w 域名约占用 1m 内存。
+- 即使是嵌入式设备，只要内存不是非常的小，也可以使用像 [oisd](https://oisd.nl/downloads)里的 `domains full` 这种百万数量级的广告域名屏蔽表。
+- `keyword` 和 `regexp` 匹配复杂度为线性。
