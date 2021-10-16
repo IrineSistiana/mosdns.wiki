@@ -52,7 +52,7 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。功能被细化�
 
 - 包括了 mosdns 的常用功能(缓存, hosts, 修改应答的 TTL 等)。
 - 可选类似 ChinaDNS 的分流功能。可以同时根据域名和 IP 分流，更准确。
-- 无需配置文件，只需一行命令。同样支持多平台一键安装跟随系统自启。开箱三分钟即可使用。
+- 无需配置文件，只需一行命令。开箱三分钟即可使用。
 
 ## 安装
 
@@ -85,15 +85,6 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。功能被细化�
    1. 进入 Openwrt Luci 网页控制台，找到 dnsmasq 的设置页：`Network` -> `DHCP and DNS`
    2. 在 `General Settings` 栏，找到 `DNS forwardings` 选项，填入 `127.0.0.1#5353`。
    3. 在 `Resolv and Hosts Files` 栏，勾选 `Ignore resolve file`。不让 dnsmasq 使用来自运营商通告的 DNS 服务器。
-
-最后执行
-
-```bash
-chmod 755 /usr/bin/mosdns
-chmod 755 /etc/init.d/mosdns-init-openwrt
-/etc/init.d/mosdns-init-openwrt enable
-/etc/init.d/mosdns-init-openwrt start
-```
 
 ### 命令行一键安装成系统服务(多平台通用)
 
