@@ -51,17 +51,22 @@ log:
   file: ''
 
 plugin:
-  - tag: main_server          # 服务器插件
+  - tag: server          # 服务器插件
     type: server
     args:
       entry:
-        - _default_cache      # 启用缓存
+        - mem_cache           # 启用缓存
         - forward_google      # 转发至 google
       server:
         - protocol: udp
           addr: 127.0.0.1:53
         - protocol: tcp
           addr: 127.0.0.1:53
+
+  - tag: 'mem_cache'
+    type: 'cache'
+    args:
+      size: 1024
 
   - tag: forward_google
     type: forward
@@ -90,8 +95,8 @@ plugin:
     type: server
     args:
       entry:
-        - _default_cache  # 启用缓存
-        - main_sequence   # 分流逻辑
+        - mem_cache       # 启用缓存
+        - main_sequence   # 逻辑
       server:       # 服务器监听地址与协议。
         - protocol: udp
           addr: 127.0.0.1:53
@@ -112,13 +117,13 @@ plugin:
         - if:
             - query_is_ad_domain    # 已知的广告域名
           exec:
-            - _block_with_nxdomain  # 用 NXDOMAIN 屏蔽
+            - _block_with_nxdomain  # 生成 NXDOMAIN 应答
             - _end
         
         - if:
-            - _qtype_AAAA           # 如果请求的 AAAA (ipv6) 类型
+            - _qtype_AAAA           # 如果请求是 AAAA (ipv6) 类型
           exec:
-            - _block_with_empty_response  # 用空白应答屏蔽
+            - _block_with_empty_response  # 生成空白应答
             - _end
 
         - if:
@@ -141,6 +146,12 @@ plugin:
           exec:
             - _end                    # 就直接采用结果
         - forward_remote              # 否则去请求远程服务器的结果
+
+  # 缓存
+  - tag: 'mem_cache'
+    type: 'cache'
+    args:
+      size: 1024
 
   # 转发请求至本地服务器的插件
   - tag: forward_local

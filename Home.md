@@ -7,7 +7,7 @@
   - [安装](#安装)
     - [Windows 一键脚本安装教程](#windows-一键脚本安装教程)
     - [Openwrt init 脚本安装教程](#openwrt-init-脚本安装教程)
-    - [命令行一键安装(多平台通用)](#命令行一键安装多平台通用)
+    - [命令行一键安装成系统服务(多平台通用)](#命令行一键安装成系统服务多平台通用)
     - [Docker](#docker)
     - [其他](#其他)
   - [命令帮助](#命令帮助)
@@ -33,10 +33,10 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。功能被细化�
     - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
   - `cache`: 可以缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
   - `single_flight`: 可以去除重复请求。
-  - `bufsize`: 可以限制请求的 EDNS0 的 UDP 负载大。
+  - `bufsize`: 可以限制请求的 EDNS0 的 UDP 负载大小。
   - `ecs`: 可以在请求上附加 ECS。可以自动使用客户的 IP 地址。可以使用预设地址。支持自定义地址掩码长度。
   - `_no_ecs`: 可以删除 ECS。
-  - `blackhole`: 可以丢弃应答、返回空应答、返回特定 IP(在其他软件这个功能可能叫做 `fake ip`)。常用于屏蔽 IPv6，广告域名等。
+  - `blackhole`: 可以丢弃应答、生成空应答、生成特定 IP 应答(这个功能在其他软件可能叫做 `fake ip`)。常用于屏蔽 IPv6，广告域名等。
   - `hosts`: hosts 功能。支持多 IP。支持正则匹配等多种匹配模式。
   - `ipset`: 将应答 IP 写入 ipset `hash:net` 类型的表。
   - `ttl`: 修改应答的 TTL。
@@ -58,25 +58,33 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。功能被细化�
 
 ### Windows 一键脚本安装教程
 
-windows 的 release 包中自带一个服务控制脚本: `service_control.bat`。
-
 1. 下载 release 预编译包，并将里面所有文件解压。
-2. 准备好配置文件 `config.yaml` 和相关资源文件(如果有)，和 `mosdns` 放在同一目录。
-3. 以管理员权限运行 `service_control.bat`。安装。
-4. 将系统 DNS 服务器的地址设成 mosdns 的监听地址。可以使用 [YogaDNS](https://yogadns.com/)。非开源，但是免费而且很好用。
+2. 准备好配置文件 `config.yaml` 和相关资源文件(如果有)，和 `mosdns.exe` 放在同一目录。
+3. 以管理员权限运行 `service_control.bat`。按提示安装。
+4. 将系统 DNS 服务器的地址设成 mosdns 的监听地址。可以使用 [YogaDNS](https://yogadns.com/)，免费易用但非开源。
 
 ### Openwrt init 脚本安装教程
 
-由于每个人的使用场景都不一样，加上 OpenWrt 存在很多版本，以下步骤仅提供参考。仅在原版 OpenWrt 19.07/21.02 上测试过。
+以下步骤可用于官方 OpenWrt 19.07/21.02。
 
 1. 将这个脚本 [mosdns-init-openwrt](https://github.com/IrineSistiana/mosdns/blob/master/scripts/openwrt/mosdns-init-openwrt) 下载并保存，放在 OpenWrt 的 `/etc/init.d/`。
 2. 下载 release 预编译包，并将里面所有文件解压。
 3. 将 `mosdns` 程序放在 Openwrt 的 `/usr/bin/`。
 4. 将配置文件和资源文件等放在 Openwrt 的 `/etc/mosdns/`。
-5. 确保监听地址为 `:53`。
-6. 禁用 dnsmasq 的 DNS 服务。避免 `:53` 端口冲突。有两种方法：
-   - 通过Luci控制台：`Network -> DHCP and DNS -> Advanced Settings -> 找到 DNS server port 选项，填入 0`
-   - 修改config文件：打开 `/etc/config/dhcp`，在 `config dnsmasq` 类下增加 `option port '0'`
+5. 将配置文件中 mosdns 的监听地址设为为 `:5353`。
+6. 执行
+
+    ```bash
+    chmod 755 /usr/bin/mosdns
+    chmod 755 /etc/init.d/mosdns-init-openwrt
+    /etc/init.d/mosdns-init-openwrt enable
+    /etc/init.d/mosdns-init-openwrt start
+    ```
+
+7. 修改 dnsmasq 设置，使用 mosdns 作为上游。
+   1. 进入 Openwrt Luci 网页控制台，找到 dnsmasq 的设置页：`Network` -> `DHCP and DNS`
+   2. 在 `General Settings` 栏，找到 `DNS forwardings` 选项，填入 `127.0.0.1#5353`。
+   3. 在 `Resolv and Hosts Files` 栏，勾选 `Ignore resolve file`。不让 dnsmasq 使用来自运营商通告的 DNS 服务器。
 
 最后执行
 
@@ -87,7 +95,7 @@ chmod 755 /etc/init.d/mosdns-init-openwrt
 /etc/init.d/mosdns-init-openwrt start
 ```
 
-### 命令行一键安装(多平台通用)
+### 命令行一键安装成系统服务(多平台通用)
 
 在 `Windows XP+, Linux/(systemd | Upstart | SysV), and OSX/Launchd` 平台。可以使用 `mosdns -s install -c config.yaml` 命令一键将 mosdns 安装至系统服务。`-s` 用法详见下文[命令帮助](#命令帮助)。
 

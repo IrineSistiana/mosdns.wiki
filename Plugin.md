@@ -67,7 +67,7 @@
 
 # 可以是 parallel。
 # 是执行序列数组的数组。(二维数组)
-# 并行运行其内部的执行序列。取最先返回的结果。
+# 并行运行其内部的执行序列。取最先返回的应答。
 - parallel:
     - - 'ecs_1'     # 执行序列 #1。
       - 'forward_1'
@@ -98,7 +98,7 @@
 
 两种 `fallback` 机制说明:
 
-- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次错误，则**下次请求**会一并运行次序列。取最先返回的结果。
+- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次错误，则**下次请求**会一并运行次序列。取最先返回的应答。
 - 快速 fallback: 主序列出错了，或者在 `fast_fallback` 毫秒内无应答，则开始运行次序列。主序列的错误会被**马上纠正**，比常规 fallback 策略更激进。
   - secondary 始终待命: 不管主序列有没有问题，次序列都会和主序列一并执行，其结果将会在需要回滚时(出错或超时)，直接被使用。进一步降低 fallback 的回滚用时。
 - 快速和常规 fallback 可以同时启用。
@@ -106,6 +106,8 @@
 <details><summary><code>fallback</code>，<code>parallel</code> 内部序列是独立的</summary><br>
 
 `fallback`，`parallel` 里面的执行序列是继承了外层序列的状态，但相互独立的新的序列。在序列内对请求或应答的修改，不会影响其他序列。同样 `_end` 等能提前终止序列运行的插件，也只会终止自身序列生效，不会对外层序列产生影响。
+
+_程序员白话文: 这是个新线程。_
 
 以 `parallel` 为例:
 
@@ -168,17 +170,17 @@ args:
   ipv6: '::1'       # 如果请求类型是 AAAA，则生成 IP 为该地址的应答。
 ```
 
-- `ipv4` 和 `ipv6` 的优先级高于 `rcode`。也就是说如果都配置了， A AAAA 请求会用 IP 屏蔽，其余类型会返回对应的 RCODE。
+- `ipv4` 和 `ipv6` 的优先级高于 `rcode`。也就是说，如果都配置了， A/AAAA 会请求生成 IP 应答，其余类型会生成状态为 RCODE 的应答。
 
-用法: 和匹配器搭配即可屏蔽任何想要屏蔽的东西:
+用法: 和匹配器 + `_end` 搭配即可屏蔽任何想要屏蔽的东西:
 
 ```yaml
 - if:
     - 'query_matcher/response_matcher'  # 想要屏蔽的东西(匹配器)
   exec:
-    - 'blackhole'         # blackhole 插件
-    - '_end'              # 手动终止序列运行
-- exec_something
+    - 'blackhole'         # blackhole 插件生成一个假应答
+    - '_end'              # 手动终止序列运行。送应答回客户端。
+- exec_something    # 其他正常的序列...
 - ...
 ```
 
@@ -298,7 +300,7 @@ args:
 
   timeout: 5          # 请求超时时间，单位: 秒。
   fastest_ip: false   # 最快 IP 模式。测试所有解析到的 IP 的延时，然后仅返回延时最低的。
-                      # (注意: 启用这个功能会导致 DNS 响应时间变长。)
+                      # (注意: 测试需要时间，启用这个功能会导致 DNS 响应时间变长，可能很长。)
   insecure_skip_verify: false  # 禁用 TLS 身份验证。
 ```
 
