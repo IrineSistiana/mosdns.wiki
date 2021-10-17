@@ -17,7 +17,7 @@
 
 ## 2. 注册插件
 
-可参考实现了 `ExecutablePlugin` 接口的 `sleep` 插件。`dispatcher/plugin/executable/sleep/sleep.go`:
+可参考实现了 `ExecutablePlugin` 接口的 `sleep` 插件。在 `dispatcher/plugin/executable/sleep/sleep.go`。内有详细注释。
 
 ## 3. 启用插件
 

@@ -81,6 +81,8 @@ plugin:
 
 这个配置文件会优先域名分流然后 IP 分流。使用了 [V2Ray 路由规则文件加强版](https://github.com/Loyalsoldier/v2ray-rules-dat) 的 IP 和域名资源。下载 `geoip.dat` 和 `geosite.dat` 文件到 mosdns 的目录后，该配置就可以复制后直接使用。
 
+关于 IP 分流: 这个配置使用的方案和原版 ChinaDNS 思路一样，并发请求 local 和 remote，然后过滤掉 local 非本地的 IP。但相比原版方案，该方案可有效避免 local 因网络延时波动被 remote 抢答。详细分流原理和过程请参考 `执行序列 fallback` 的工作流程。
+
 ```yaml
 log:
   level: info
@@ -119,7 +121,7 @@ plugin:
           exec:
             - _block_with_nxdomain  # 生成 NXDOMAIN 应答
             - _end
-        
+
         - if:
             - _qtype_AAAA           # 如果请求是 AAAA (ipv6) 类型
           exec:
@@ -139,13 +141,20 @@ plugin:
             - forward_remote             # 用远程服务器
             - _end
 
-        # 剩下的未知域名用 IP 分流。
-        - forward_local               # 先请求转发至本地服务器
-        - if:
-            - response_has_local_ip   # 如果(本地)应答包含本地 IP
-          exec:
-            - _end                    # 就直接采用结果
-        - forward_remote              # 否则去请求远程服务器的结果
+        # 剩下的未知域名用 IP 分流。详细分流原理请参考 `fallback` 的工作流程。
+        - primary:
+            - forward_local
+            - if:
+                - '!response_has_local_ip'
+              exec:
+                - _drop_response
+          secondary:
+            - forward_remote
+          fast_fallback: 200  # 这里建议设置成 local 服务器正常延时的 2~5 倍。
+                              # 这个延时保证了 local 延时偶尔变高时，其结果不会被 remote 抢答。
+                              # 如果 local 超过这个延时还没响应，可以假设 local 出现了问题。
+                              # 这时用就采用 remote 的应答。
+          always_standby: true
 
   # 缓存
   - tag: 'mem_cache'

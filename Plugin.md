@@ -240,7 +240,7 @@ args:
       insecure_skip_verify: false    # 禁用 TLS 验证。适用于 DoT，DoH 协议。
     - addr: 'tcp://8.8.8.8'
       idle_timeout: 5
-      trusted: true 
+      trusted: true
 
   timeout: 5          # 请求超时时间。单位: 秒。默认 5。
   ca: [ ]             # 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。为空默认使用系统证书池。
@@ -455,7 +455,7 @@ args:
 # 支持一行多个 IP
 dns.google 8.8.8.8 2001:4860:4860::8888 ...
 # 支持多行合并，会和上面的数据合并在一起，而不是覆盖。
-dns.google 8.8.4.4   
+dns.google 8.8.4.4
 
 # 其他域名规则类型
 domain:dns.cloudflare.com 104.16.133.229
