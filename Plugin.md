@@ -1,21 +1,25 @@
 - [可执行插件](#可执行插件)
-  - [执行序列](#执行序列)
+  - [什么是执行序列](#什么是执行序列)
     - [sequence 执行序列插件](#sequence-执行序列插件)
-  - [blackhole 丢弃或屏蔽请求](#blackhole-丢弃或屏蔽请求)
-  - [ecs 为请求附加 ECS](#ecs-为请求附加-ecs)
-  - [_no_ecs 删除 ECS](#_no_ecs-删除-ecs)
+  - [修改请求或应答](#修改请求或应答)
+    - [ecs 为请求附加 ECS](#ecs-为请求附加-ecs)
+    - [_no_ecs 删除 ECS](#_no_ecs-删除-ecs)
+    - [ttl 修改应答的生存时间](#ttl-修改应答的生存时间)
+    - [bufsize 修改请求的 EDNS0 的 UDP 负载大小](#bufsize-修改请求的-edns0-的-udp-负载大小)
+    - [blackhole 丢弃应答或生成假应答](#blackhole-丢弃应答或生成假应答)
   - [转发请求](#转发请求)
     - [fast_forward](#fast_forward)
     - [forward](#forward)
     - [我该用哪个转发插件](#我该用哪个转发插件)
-  - [cache 缓存](#cache-缓存)
-  - [single_flight 去除重复请求](#single_flight-去除重复请求)
-  - [ipset 写入应答 IP 到系统 IPset](#ipset-写入应答-ip-到系统-ipset)
-  - [hosts](#hosts)
-  - [ttl 改写应答的生存时间](#ttl-改写应答的生存时间)
-  - [bufsize 限制请求的 EDNS0 的 UDP 负载大小](#bufsize-限制请求的-edns0-的-udp-负载大小)
-  - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
-  - [sleep 延时执行](#sleep-延时执行)
+  - [动态路由](#动态路由)
+    - [ipset 写入应答 IP 到系统 ipset](#ipset-写入应答-ip-到系统-ipset)
+    - [nftset 写入应答 IP 到系统 nftables](#nftset-写入应答-ip-到系统-nftables)
+  - [其他](#其他)
+    - [cache 缓存](#cache-缓存)
+    - [hosts](#hosts)
+    - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
+    - [single_flight 去除重复请求](#single_flight-去除重复请求)
+    - [sleep 延时执行](#sleep-延时执行)
 - [服务插件](#服务插件)
   - [server 启动 DNS/DoT/DoH 服务器](#server-启动-dnsdotdoh-服务器)
 - [匹配器插件](#匹配器插件)
@@ -32,7 +36,7 @@
 
 插件就像是一个可以被调用的函数。
 
-## 执行序列
+## 什么是执行序列
 
 执行序列是一个数组，定义了插件运行的顺序与逻辑。很多插件会用到"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
 
@@ -98,16 +102,16 @@
 
 两种 `fallback` 机制说明:
 
-- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次错误，则**下次请求**会一并运行次序列。取最先返回的应答。
-- 快速 fallback: 主序列出错了，或者在 `fast_fallback` 毫秒内无应答，则开始运行次序列。主序列的错误会被**马上纠正**，比常规 fallback 策略更激进。
-  - secondary 始终待命: 不管主序列有没有问题，次序列都会和主序列一并执行，其结果将会在需要回滚时(出错或超时)，直接被使用。进一步降低 fallback 的回滚用时。
+- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次无应答，则**下次请求**会一并执行次序列。取最先返回的应答。
+- 快速 fallback: 对于每一个请求，如果主序列没有返回应答，或者在 `fast_fallback` 毫秒后无应答，则立即开始执行次序列。如果任意序列返回了应答，这个请求就不会失败。比常规 fallback 策略更激进，次序列可能运行的更频繁。
+  - secondary 始终待命: 如果设为 `true`，则对于每一个请求，次序列都会和主序列一并执行，其结果将会在需要回滚时(没有返回应答或超时)，直接被使用。进一步降低 响应时间。
 - 快速和常规 fallback 可以同时启用。
 
 <details><summary><code>fallback</code>，<code>parallel</code> 内部序列是独立的</summary><br>
 
 `fallback`，`parallel` 里面的执行序列是继承了外层序列的状态，但相互独立的新的序列。在序列内对请求或应答的修改，不会影响其他序列。同样 `_end` 等能提前终止序列运行的插件，也只会终止自身序列生效，不会对外层序列产生影响。
 
-_程序员白话文: 这是个新线程。_
+_程序员白话文: 内部序列是在新线程运行的。_
 
 以 `parallel` 为例:
 
@@ -148,7 +152,69 @@ args:
       # ...
 ```
 
-## blackhole 丢弃或屏蔽请求
+## 修改请求或应答
+
+### ecs 为请求附加 ECS
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'ecs'
+args:
+  auto: false             # 是否自动将客户端请求的来源地址作为 ECS 附加到请求。如果为 true，则预设地址不会被使用。
+                          # 仅适用于公网的服务器。本地运行不要启用这个功能。
+  ipv4: '1.2.3.4'         # 预设的 IPv4 地址。会优先附加在 A 请求里。
+  ipv6: '2001:dd8:1a::'   # 预设的 IPv6 地址。会优先附加在 AAAA 请求里。
+  force_overwrite: false  # 如果请求已有 ECS，是否强制覆盖。
+  mask4: 24               # 用于 ipv4 地址的掩码。默认: 24。
+  mask6: 48               # 用于 ipv6 地址的掩码。默认: 48。
+```
+
+经常用于 `forward` 插件之前。让发送至上游的请求带有 ECS 信息。
+
+```yaml
+- 'ecs'
+- 'forward'
+```
+
+### _no_ecs 删除 ECS
+
+删除请求和应答(如果有)的 ECS。`_no_ecs` 是预初始化插件的 tag，可直接使用。
+
+### ttl 修改应答的生存时间
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'ttl'
+args:
+  minimal_ttl: 300  # 最小TTL。如果非零，小于这个数的应答的TTL会被修改成这个值。
+  maximum_ttl: 3600 # 最大TTL。如果非零，大于这个数的应答的TTL会被修改成这个值。
+```
+
+经常用在 `forward/fast_forward` 插件后面改写上游应答的 TTL。
+
+```yaml
+- 'forward'
+- 'ttl'
+```
+
+### bufsize 修改请求的 EDNS0 的 UDP 负载大小
+
+如果上游使用了 UDP 协议，`bufsize` 可以防止 UDP 碎片。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'bufsize'
+args:
+  size: 512 # 修改 EDNS0 UDP 负载大小。默认 512。最大 4096。
+```
+
+### blackhole 丢弃应答或生成假应答
 
 `blackhole` 会丢弃应答，或生成特定应答来屏蔽请求。
 
@@ -183,34 +249,6 @@ args:
 - exec_something    # 其他正常的序列...
 - ...
 ```
-
-## ecs 为请求附加 ECS
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'ecs'
-args:
-  auto: false             # 是否自动将客户端请求的来源地址作为 ECS 附加到请求。如果为 true，则预设地址不会被使用。
-                          # 仅适用于公网的服务器。本地运行不要启用这个功能。
-  ipv4: '1.2.3.4'         # 预设的 IPv4 地址。会优先附加在 A 请求里。
-  ipv6: '2001:dd8:1a::'   # 预设的 IPv6 地址。会优先附加在 AAAA 请求里。
-  force_overwrite: false  # 如果请求已有 ECS，是否强制覆盖。
-  mask4: 24               # 用于 ipv4 地址的掩码。默认: 24。
-  mask6: 48               # 用于 ipv6 地址的掩码。默认: 48。
-```
-
-经常用于 `forward` 插件之前。让发送至上游的请求带有 ECS 信息。
-
-```yaml
-- 'ecs'
-- 'forward'
-```
-
-## _no_ecs 删除 ECS
-
-删除请求和应答(如果有)的 ECS。`_no_ecs` 是预初始化插件的 tag，可直接使用。
 
 ## 转发请求
 
@@ -326,14 +364,14 @@ args:
 - 偏向性能: 建议 `fast_forward` 插件。
 - 偏向功能: 建议 `forward` 插件。
 
-以下是这两个插件和其他常见 DNS 服务器之间的性能测试:
+以下是这两个插件和其他常见 DNS 服务器的性能测试:
 
 环境:
 
 - CPU: **单核** i7-7700HQ @ 2.80Ghz (有 AES 硬件加速)。
 - 同机回环 io，没有延时。并发 32 个请求。
 - 所有软件都是最简配置，仅转发至一个上游。没有启用其他功能 (cache 等)。
-- 测试程序是自己临时写的。测试非常不正经。仅供参考。
+- 不正经的测试。仅供参考。
 
 |     | `forward` | `fast_forward` | dnsproxy | smartdns | overture | dnsmasq |
 | --- | --------- | -------------- | -------- | -------- | -------- | ------- |
@@ -345,7 +383,71 @@ args:
 - ` / ` 意思不支持这个协议。`?` 未测试。单位: 每秒处理数 `op/s`。
 - smartdns 的性能爆表已超测试程序上限。
 
-## cache 缓存
+## 动态路由
+
+### ipset 写入应答 IP 到系统 ipset
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'ipset'
+args:
+  set_name4: ''   # 将 ipv4 地址写入这个 set。这个 set 的 family 类型需为 `inet`。
+  set_name6: ''   # 将 ipv6 地址写入这个 set。这个 set 的 family 类型需为 `inet6`。
+  mask4: 0        # 写入 ipv4 地址时使用的掩码。默认: 24。
+  mask6: 0        # 写入 ipv6 地址时使用的掩码。默认: 32。
+```
+
+- 仅支持 Linux 系统，其他平台使用该插件不报错，但也不会有作用。
+- 插件添加新 IP 时**相当于**执行了 `ipset add <set_name> <IP>/<mask>` 命令。
+- 插件使用 netlink 直接与内核通信，不依靠 `/sbin/ipset` 命令。大流量时不会有性能问题。
+- 该插件不会创建 set。set 需要由用户提前创建。必须为 `hash:net` 类型。建议设置非零的 `timeout` 属性。实现自动清除长时间没有用到的地址。
+
+创建 ipset 表命令示例:
+
+```bash
+ipset create <set_name4> hash:net family inet timeout 86400 maxelem 130050
+ipset create <set_name6> hash:net family inet6 timeout 86400 maxelem 130050
+```
+
+### nftset 写入应答 IP 到系统 nftables
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'nftset'
+args:
+  table_family4: '' # table family 类型。'ip', 'ip6', 'inet' 其中之一。
+  table_family6: ''
+  table_name4: ''   # table 的名字。
+  table_name6: ''
+  set_name4: ''     # set 的名字。
+  set_name6: ''
+  mask4: 0       # 如果 set 带有 interval flag。写入 IP 地址时使用的掩码。默认: 24。
+  mask6: 0       # 默认: 32。
+```
+
+- 仅支持 Linux 系统，其他平台使用该插件不报错，但也不会有作用。
+- 参数结尾 `4/6` 对应存储 `ipv4/6` 使用的参数。
+- 插件添加新 IP 时**相当于**执行了 `nft add element <table_family> <table_name> <set_name> {<IP>/<mask>...}` 命令。
+- 插件使用 netlink 直接与内核通信，不依靠 `/sbin/nft` 命令。大流量时不会有性能问题。
+- 该插件不会创建对应的 set。set 需要由用户提前创建。
+- set 可以设置 `timeout` 来实现自动清除长时间没有用到的地址。
+- set 可以设置 `interval` flag，这样地址会以 IP 段的方式存储，更高效。
+
+创建 nftables set 命令示例:
+
+```bash
+nft add table inet <table_name>
+nft add set inet <table_name> <set_name4> {type ipv4_addr\; timeout 7d3h8m45s \; flags interval\;}
+nft add set inet <table_name> <set_name6> {type ipv6_addr\; timeout 7d3h8m45s \; flags interval\;}
+```
+
+## 其他
+
+### cache 缓存
 
 缓存 DNS 应答的插件。可以使用内存缓存。也可以使用 Redis 作为外部缓存。如果缓存命中，则返回应答并跳过后续插件。如果没有命中，则继续执行后续插件。不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
 
@@ -359,76 +461,27 @@ args:
 tag: ''
 type: 'cache'
 args:
-  size: 1024  # 内存缓存大小。单位: 条。默认: 1024。1w 条缓存大约会占用 1M 内存。
+  size: 1024  # 缓存大小。单位: 条。默认: 1024。1w 条缓存大约会占用 1M 内存。
 
   # redis 外部缓存地址。
-  # 如果非空，将使用 redis 作为缓存。size 参数将不会有用。缓存大小由 redis 控制。
+  # 如果非空，将使用外部 redis 作为缓存。size 参数将不会有用。缓存大小由 redis 控制。
   # TCP 连接: `redis://<user>:<password>@<host>:<port>/<db_number>`
   # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
   redis: 'redis://localhost:6379/0'
 
   # lazy cache 设定。
-  # 应答会无视其自身的 TTL 值，在缓存中生存 lazy_cache_ttl 秒。
+  # 所有应答都会在缓存中存留 lazy_cache_ttl 秒。
   # 如果命中过期的应答，则会立即返回 TTL 为 lazy_cache_reply_ttl 的应答，然后后台去更新该应答。
   lazy_cache_ttl: 0        # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
                                   # RFC 8767 的建议值 86400（1天）~ 259200（3天）
-  lazy_cache_reply_ttl: 30 # 返回过期缓存的 TTL。默认 30 (RFC 8767 的建议值)。
+  lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
 ```
 
 Tips:
 
 - 让服务器的缓存区分不同地区用户: 只需在 `cache` 前面运行 `ecs`。因为运行到 `cache` 时，不同地区的用户相同的域名请求的是不同的(带有不同的 ECS 地址)，缓存不会被相互覆盖。
 
-## single_flight 去除重复请求
-
-如果同时有多个相同的请求经过 `single_flight` ，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。
-
-`single_flight` 插件**不可重复使用**。执行序列如有多个地方需要去重，必须初始化多个 `single_flight` 实例。否则逻辑会错乱。
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'single_flight'
-    #  没有参数。初始化实例即可。
-```
-
-`_single_flight` 是一个预初始化插件，可直接使用。(但切记不可重复使用)
-
-Tips:
-
-- `single_flight` 用于抑制向上游发送重复请求。但并不是把下游的重复请求丢弃，因此对下游无影响。
-- 如果上游连接可靠，下游存在大量双发或多发。使用该插件能减少不必要的转发，减少负载。(比如部署在服务器上)
-- 如果上游连接不可靠，因为该插件会抑制所有重试连接，会使情况变得更糟。(比如本地宽带网络状况很糟)
-- 如果性能不存在问题，则没必要使用这个插件。该插件主要用于服务器。
-
-## ipset 写入应答 IP 到系统 IPset
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'ipset'
-args:
-  set_name4: ''   # 如果非空，存放 ipv4 地址到这个表。这个表属性 family 需为 `inet`。
-  set_name6: ''   # 如果非空，存放 ipv6 地址到这个表。这个表属性 family 需为 `inet6`。
-  mask4: 24       # 写入 ipv4 地址时使用的掩码。默认: 24。
-  mask6: 32       # 写入 ipv6 地址时使用的掩码。默认: 32。
-```
-
-- 仅支持 Linux 系统，其他平台使用该插件不报错，但也不会有作用。
-- 插件向表 `set_name` 添加新 IP 时**相当于**执行了 `ipset add <set_name> <IP>/<mask>` 命令。
-- 插件使用 netlink 直接与内核通信，并不会执行 `/sbin/ipset` 命令，大流量时不会有性能问题。
-- 表由用户提前创建。必须为 `hash:net` 类型。必须有默认的非零的 `timeout` 属性。
-
-创建 ipset 表命令示例:
-
-```bash
-ipset create <set_name4> hash:net hashsize 4096 family inet timeout 86400 maxelem 130050
-ipset create <set_name6> hash:net hashsize 4096 family inet6 timeout 86400 maxelem 130050
-```
-
-## hosts
+### hosts
 
 手动设定域名的 IP。如果 hosts 中存在记录，则生成应答并跳过后续插件。如果没有，则继续执行后续插件。
 
@@ -463,39 +516,7 @@ keyword:dns.google 8.8.8.8
 regexp:^dns\.google$ 8.8.8.8
 ```
 
-## ttl 改写应答的生存时间
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'ttl'
-args:
-  minimal_ttl: 300  # 最小TTL。如果非零，小于这个数的应答的TTL会被修改成这个值。
-  maximum_ttl: 3600 # 最大TTL。如果非零，大于这个数的应答的TTL会被修改成这个值。
-```
-
-经常用在 `forward/fast_forward` 插件后面改写上游应答的 TTL。
-
-```yaml
-- 'forward'
-- 'ttl'
-```
-
-## bufsize 限制请求的 EDNS0 的 UDP 负载大小
-
-如果上游使用了 UDP 协议，`bufsize` 可以防止 UDP 碎片。
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'bufsize'
-args:
-  size: 512 # EDNS0 UDP 负载大小。默认 512。最大 4096。
-```
-
-## arbitrary 返回任意应答 (实验性)
+### arbitrary 返回任意应答 (实验性)
 
 `arbitrary` 可以构建任意应答。
 
@@ -530,7 +551,32 @@ example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. 
 
 运行方式: 如果 `qName`,  `qClass`, `qType` 成功匹配请求，则将所有对应的 `RFC 1035 resource record` 的记录放在应答 `section` 部分。然后终止插件执行，返回应答。
 
-## sleep 延时执行
+### single_flight 去除重复请求
+
+如果同时有多个相同的请求经过 `single_flight` ，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。
+
+`single_flight` 插件**不可重复使用**。执行序列如有多个地方需要去重，必须初始化多个 `single_flight` 实例。否则逻辑会错乱。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'single_flight'
+    #  没有参数。初始化实例即可。
+```
+
+`_single_flight` 是一个预初始化插件，可直接使用。(但切记不可重复使用)
+
+Tips:
+
+- `single_flight` 用于抑制向上游发送重复请求。但并不是把下游的重复请求丢弃，因此对下游无影响。
+- 如果上游连接可靠，下游存在大量双发或多发。使用该插件能减少不必要的转发，减少负载。(比如部署在服务器上)
+- 如果上游连接不可靠，因为该插件会抑制所有重试连接，会使情况变得更糟。(比如本地宽带网络状况很糟)
+- 如果性能不存在问题，则没必要使用这个插件。该插件主要用于服务器。
+
+### sleep 延时执行
+
+人为制造延时。调试时使用。
 
 初始化参数说明:
 
@@ -633,7 +679,7 @@ Tips: CNAME 记录可能有助于识别该域名背后的关联域名，比如 C
 配置示例:
 
 ```yaml
-# 可以是文本数据。格式详见下文。
+# 可以是文本数据。域名匹配规则详见下文。
 - 'google.com'
 - 'keyword:google'
 - 'regexp:.+\.google\.com$'

@@ -16,31 +16,36 @@
 
 ## 功能概述
 
-mosdns 是一个插件化"可编程"的 DNS 转发/分流器。功能被细化为独立的插件，用户可按序拼接插件，搭建专属于自己的 DNS 转发器。
+mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按需拼接插件，搭建专属于自己的 DNS 转发器。
 
 ## 插件概述
 
 以下是自带插件的功能。详细参数说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
 
 - 服务器插件:
-  - `server`: 可以启动 DNS 服务器。支持 UDP, TCP, DoT, DoH(RFC 8484) 以及 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
+  - `server`: 可以启动多个 DNS 服务器。支持常见的 UDP, TCP, DoT, DoH(RFC 8484) 协议。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
 - 匹配器插件:
   - `query_matcher`: 可以匹配请求的来源 IP，域名，QTYPE 和 QCLASS。
   - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
 - 可执行插件:
-  - 转发请求至上游服务器: 有两个插件，均支持 UDP，TCP，DoT，DoH 协议。
+  - 转发请求至上游服务器
+    - 有两个插件，均支持 UDP，TCP，DoT，DoH 协议。
     - `forward`: 还支持 bootstrap，IP 测速，最新的 DoQ 协议。
     - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
-  - `cache`: 可以缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
-  - `single_flight`: 可以去除重复请求。
-  - `bufsize`: 可以限制请求的 EDNS0 的 UDP 负载大小。
-  - `ecs`: 可以在请求上附加 ECS。可以自动使用客户的 IP 地址。可以使用预设地址。支持自定义地址掩码长度。
-  - `_no_ecs`: 可以删除 ECS。
-  - `blackhole`: 可以丢弃应答、生成空应答、生成特定 IP 应答(这个功能在其他软件可能叫做 `fake ip`)。常用于屏蔽 IPv6，广告域名等。
-  - `hosts`: hosts 功能。支持多 IP。支持正则匹配等多种匹配模式。
-  - `ipset`: 将应答 IP 写入 ipset `hash:net` 类型的表。
-  - `ttl`: 修改应答的 TTL。
-  - `arbitrary`: 自定义构建并返回包含任意记录的应答。
+  - 常用功能
+    - `cache`: 可以缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
+    - `single_flight`: 可以去除重复请求。
+    - `hosts`: 域名映射 IP。支持映射多 IP。域名支持正则匹配等多种匹配模式。
+    - `arbitrary`: 自定义构建并返回包含任意记录的应答。
+  - 修改请求
+    - `bufsize`: 可以修改请求的 EDNS0 的 UDP 负载大小。防止 UDP 碎片。
+    - `ecs`: 可以在请求上附加 ECS。ECS 可以自动使用客户的 IP 地址，也可以使用预设地址。支持自定义地址掩码长度。
+    - `_no_ecs`: 可以删除请求和应答中的 ECS。
+    - `blackhole`: 可以丢弃应答。可以生成空应答。也可以生成包含特定 IP 应答(这个功能在其他软件可能叫做 `fake ip`)。常用于屏蔽 IPv6，广告域名等。
+    - `ttl`: 修改应答的 TTL。
+  - 动态路由
+    - `ipset`: 将应答 IP 写入 ipset。
+    - `nftset`: 将应答 IP 写入 nftables set。
 
 如果自带插件无法满足需求，还可以添加自己编写的插件到 mosdns 内，只需实现相应 interface 即可。详见: [wiki/AddNewPlugin](https://github.com/IrineSistiana/mosdns/wiki/AddNewPlugin)
 
