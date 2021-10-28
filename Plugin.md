@@ -1,9 +1,13 @@
 - [可执行插件](#可执行插件)
-  - [什么是执行序列](#什么是执行序列)
-    - [sequence 执行序列插件](#sequence-执行序列插件)
+  - [sequence 包装执行序列的插件](#sequence-包装执行序列的插件)
+  - [常用功能](#常用功能)
+    - [cache 缓存](#cache-缓存)
+    - [hosts 域名映射 IP](#hosts-域名映射-ip)
+    - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
+    - [single_flight 去除重复请求](#single_flight-去除重复请求)
   - [修改请求或应答](#修改请求或应答)
     - [ecs 为请求附加 ECS](#ecs-为请求附加-ecs)
-    - [_no_ecs 删除 ECS](#_no_ecs-删除-ecs)
+    - [_no_ecs 删除请求和应答中的 ECS](#_no_ecs-删除请求和应答中的-ecs)
     - [ttl 修改应答的生存时间](#ttl-修改应答的生存时间)
     - [bufsize 修改请求的 EDNS0 的 UDP 负载大小](#bufsize-修改请求的-edns0-的-udp-负载大小)
     - [blackhole 丢弃应答或生成假应答](#blackhole-丢弃应答或生成假应答)
@@ -15,10 +19,6 @@
     - [ipset 写入应答 IP 到系统 ipset](#ipset-写入应答-ip-到系统-ipset)
     - [nftset 写入应答 IP 到系统 nftables](#nftset-写入应答-ip-到系统-nftables)
   - [其他](#其他)
-    - [cache 缓存](#cache-缓存)
-    - [hosts](#hosts)
-    - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
-    - [single_flight 去除重复请求](#single_flight-去除重复请求)
     - [sleep 延时执行](#sleep-延时执行)
 - [服务插件](#服务插件)
   - [server 启动 DNS/DoT/DoH 服务器](#server-启动-dnsdotdoh-服务器)
@@ -28,6 +28,7 @@
   - [域名匹配器](#域名匹配器)
   - [IP 匹配器](#ip-匹配器)
 - [补充](#补充)
+  - [什么是执行序列](#什么是执行序列)
   - [域名匹配规则](#域名匹配规则)
 
 ---
@@ -36,106 +37,11 @@
 
 插件就像是一个可以被调用的函数。
 
-## 什么是执行序列
-
-执行序列是一个数组，定义了插件运行的顺序与逻辑。很多插件会用到"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
-
-一个"执行序列"由若干"命令"构成，会从前到后依次执行。"命令"可以是:
-
-- 一个可执行插件的 tag。
-- `if`: 有条件执行。
-- `parallel`: 并行执行。
-- `fallback`: 回滚执行。
-
-格式说明:
-
-```yaml
-# 命令可以是一个可执行插件的 tag。比如:
-- 'hosts'
-- 'cache'
-- 'ecs'
-
-# 可以是 if 条件。
-# 执行方式: 条件为真 -> 执行 `exec` 内的序列。
-# 条件必须是匹配器插件的 tag。
-# if 和 if_and 只会生效一个，优先 if。
-- if: # `或`条件。任意匹配器为真即为真。
-    - 'query_matcher'
-    - '!query_matcher'  # 加 `!` 前缀可实现取反。
-  if_and: # `与`条件。所有匹配器为真才为真。
-    - 'query_matcher'
-    - '!query_matcher'
-  exec:  # 条件为真后会执行的序列。
-    - 'forward'
-    - 'ttl'
-
-# 可以是 parallel。
-# 是执行序列数组的数组。(二维数组)
-# 并行运行其内部的执行序列。取最先返回的应答。
-- parallel:
-    - - 'ecs_1'     # 执行序列 #1。
-      - 'forward_1'
-    - - 'ecs_2'     # 执行序列 #2。
-      - 'forward_2'
-    # ...           # 不限并行数，可继续添加。
-  timeout: 0  # 并行队列超时。单位: 秒。可省略。
-              # 默认 0: 使用默认超时策略: 任意队列成功应答后，停止其他队列运行。
-              # 如果仅需要获得应答，建议默认，这样可以节省资源。
-              # 非零值: 该 parallel 每个分支的超时都是独立的。可确保即使请求已经完成
-              # 后队列内的命令仍然会继续执行。
-
-# 可以是 fallback。
-# 运行方式详见下文。
-- primary:            # 主要执行序列。
-    - 'ecs_1'
-    - 'forward_1'
-  secondary:          # 次要执行序列。
-    - 'ecs_2'
-    - 'forward_2'
-  stat_length: 10   # 常规 fallback 统计长度。默认 0，禁用常规 fallback。可省略。
-  threshold: 5      # 常规 fallback 触发阈值。不可大于统计长度。默认 0。可省略。
-  fast_fallback: 200    # 快速 fallback 触发阈值。单位: 毫秒。默认: 0，禁用快速 fallback。可省略。
-  always_standby: true # 快速 fallback secondary 始终待命。可省略。
-```
-
-`_end` 是一个预初始化插件，会中止执行序列运行。
-
-两种 `fallback` 机制说明:
-
-- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次无应答，则**下次请求**会一并执行次序列。取最先返回的应答。
-- 快速 fallback: 对于每一个请求，如果主序列没有返回应答，或者在 `fast_fallback` 毫秒后无应答，则立即开始执行次序列。如果任意序列返回了应答，这个请求就不会失败。比常规 fallback 策略更激进，次序列可能运行的更频繁。
-  - secondary 始终待命: 如果设为 `true`，则对于每一个请求，次序列都会和主序列一并执行，其结果将会在需要回滚时(没有返回应答或超时)，直接被使用。进一步降低 响应时间。
-- 快速和常规 fallback 可以同时启用。
-
-<details><summary><code>fallback</code>，<code>parallel</code> 内部序列是独立的</summary><br>
-
-`fallback`，`parallel` 里面的执行序列是继承了外层序列的状态，但相互独立的新的序列。在序列内对请求或应答的修改，不会影响其他序列。同样 `_end` 等能提前终止序列运行的插件，也只会终止自身序列生效，不会对外层序列产生影响。
-
-_程序员白话文: 内部序列是在新线程运行的。_
-
-以 `parallel` 为例:
-
-```yaml
-- 'ecs'   # 外层序列为请求添加了 ECS。
-- parallel:
-    - - 'forward_1'   # 内部序列继承了外层序列的状态，请求都会带有 ECS。
-    - - 'forward_2'
-```
-
-```yaml
-- parallel:
-    - - 'ecs'         # 在内部某个序列上添加 ECS。只会在本序列生效。
-      - 'forward_1'
-      - '_end'        # _end 也只终止自身，不会影响其它序列。
-    - - 'forward_2'
-- 'forward_local'
-```
-
-</details>
-
-### sequence 执行序列插件
+## sequence 包装执行序列的插件
 
 `sequence` 将一条执行序列包装成可执行插件。方便重复使用。当 `sequence` 运行时，会运行其内部的执行序列。
+
+执行序列说明详见: [什么是执行序列](#什么是执行序列)
 
 初始化参数说明:
 
@@ -143,7 +49,7 @@ _程序员白话文: 内部序列是在新线程运行的。_
 tag: ''
 type: 'sequence'
 args:
-  exec: # 执行序列数组
+  exec: # 执行序列
     - 'hosts'
     - 'cache'
     - if:
@@ -151,6 +57,135 @@ args:
     - parallel:
       # ...
 ```
+
+## 常用功能
+
+### cache 缓存
+
+缓存 DNS 应答的插件。可以使用内存缓存。也可以使用 Redis 作为外部缓存。如果缓存命中，则返回应答并跳过后续插件。如果没有命中，则继续执行后续插件。不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
+
+以下预初始化的插件 `tag` 可直接使用:
+
+- `_default_cache`: 默认配置的内存缓存。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'cache'
+args:
+  size: 1024  # 缓存大小。单位: 条。默认: 1024。1w 条缓存大约会占用 1M 内存。
+
+  # redis 外部缓存地址。
+  # 如果非空，将使用外部 redis 作为缓存。size 参数将不会有用。缓存大小由 redis 控制。
+  # TCP 连接: `redis://<user>:<password>@<host>:<port>/<db_number>`
+  # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
+  redis: 'redis://localhost:6379/0'
+
+  # lazy cache 设定。
+  # 所有应答都会在缓存中存留 lazy_cache_ttl 秒。
+  # 如果命中过期的应答，则会立即返回 TTL 为 lazy_cache_reply_ttl 的应答，然后后台去更新该应答。
+  lazy_cache_ttl: 0        # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
+                                  # RFC 8767 的建议值 86400（1天）~ 259200（3天）
+  lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
+```
+
+Tips:
+
+- 让服务器的缓存区分不同地区用户: 只需在 `cache` 前面运行 `ecs`。因为运行到 `cache` 时，不同地区的用户相同的域名请求的是不同的(带有不同的 ECS 地址)，缓存不会被相互覆盖。
+
+### hosts 域名映射 IP
+
+手动设定域名的 IP。如果 hosts 中存在记录，则生成应答并跳过后续插件。如果没有，则继续执行后续插件。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'hosts'
+args:
+  hosts:
+    - 'google.com 108.177.122.113' # 可以是一条记录
+    - 'ext:./hosts'                # 可以 `ext:` 为前缀，从外部文件导入。
+```
+
+格式:
+
+- 域名规则在前，IP 在后。支持一行多个 IP，支持 IPv6。支持多行合并。
+- 如果域名规则的类型被省略，则默认是 `full` 完整匹配。
+- 域名匹配规则说明详见: [这里](#域名匹配规则)
+
+格式示例:
+
+```txt
+# 支持一行多个 IP
+dns.google 8.8.8.8 2001:4860:4860::8888 ...
+# 支持多行合并，会和上面的数据合并在一起，而不是覆盖。
+dns.google 8.8.4.4
+
+# 其他域名规则类型
+domain:dns.cloudflare.com 104.16.133.229
+keyword:dns.google 8.8.8.8
+regexp:^dns\.google$ 8.8.8.8
+```
+
+### arbitrary 返回任意应答 (实验性)
+
+`arbitrary` 可以构建任意应答。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'arbitrary'
+args:
+  rr:   # resource record
+    - 'dns.google IN A ANSWER dns.google. IN A 8.8.8.8'
+    - 'dns.google IN AAAA ANSWER dns.google. IN AAAA 2001:4860:4860::8888'
+    - 'ext:./rr.txt'  # 以 `ext:` 开头，从外部文件导入。
+```
+
+格式示例:
+
+```txt
+# [qName]   [qClass]  [qType] [section] [RFC 1035 resource record ...]
+dns.google  IN        A       ANSWER    dns.google. IN A 8.8.8.8
+dns.google  IN        A       ANSWER    dns.google. IN A 8.8.4.4
+dns.google  IN        AAAA    ANSWER    dns.google. IN AAAA 2001:4860:4860::8888
+example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. username.example.com. ( 2020091025 7200 3600 1209600 3600 )
+```
+
+- `qName`: 域名的匹配规则。可选多种匹配模式:
+  - 如果域名规则的类型被省略，则默认是 `full` 完整匹配。
+  - 域名匹配规则详见: [这里](#域名匹配规则)
+- `qClass`, `qType`: 请求的类型。可以是字符，比如 `A`，`AAAA` 等，必须大写，理论上支持所有类型。如果遇到不支持，也可以换成对应数字。
+- `section`: 该资源记录在应答的位置。可以是 `ANSWER`, `NS`, `EXTRA`。
+- `RFC 1035 resource record`: RFC 1035 格式的资源记录 (resource record)。不支持换行，域名不支持缩写。具体格式可以参考 [Zone file](https://en.wikipedia.org/wiki/Zone_file) 或自行搜索。
+
+运行方式: 如果 `qName`,  `qClass`, `qType` 成功匹配请求，则将所有对应的 `RFC 1035 resource record` 的记录放在应答 `section` 部分。然后终止插件执行，返回应答。
+
+### single_flight 去除重复请求
+
+如果同时有多个相同的请求经过 `single_flight` ，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。
+
+`single_flight` 插件**不可重复使用**。执行序列如有多个地方需要去重，必须初始化多个 `single_flight` 实例。否则逻辑会错乱。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'single_flight'
+    #  没有参数。初始化实例即可。
+```
+
+`_single_flight` 是一个预初始化插件，可直接使用。(但切记不可重复使用)
+
+Tips:
+
+- `single_flight` 用于抑制向上游发送重复请求。但并不是把下游的重复请求丢弃，因此对下游无影响。
+- 如果上游连接可靠，下游存在大量双发或多发。使用该插件能减少不必要的转发，减少负载。(比如部署在服务器上)
+- 如果上游连接不可靠，因为该插件会抑制所有重试连接，会使情况变得更糟。(比如本地宽带网络状况很糟)
+- 如果性能不存在问题，则没必要使用这个插件。该插件主要用于服务器。
 
 ## 修改请求或应答
 
@@ -171,16 +206,9 @@ args:
   mask6: 48               # 用于 ipv6 地址的掩码。默认: 48。
 ```
 
-经常用于 `forward` 插件之前。让发送至上游的请求带有 ECS 信息。
+### _no_ecs 删除请求和应答中的 ECS
 
-```yaml
-- 'ecs'
-- 'forward'
-```
-
-### _no_ecs 删除 ECS
-
-删除请求和应答(如果有)的 ECS。`_no_ecs` 是预初始化插件的 tag，可直接使用。
+删除请求和应答的 ECS。`_no_ecs` 是预初始化插件的 tag，可直接使用。
 
 ### ttl 修改应答的生存时间
 
@@ -192,13 +220,6 @@ type: 'ttl'
 args:
   minimal_ttl: 300  # 最小TTL。如果非零，小于这个数的应答的TTL会被修改成这个值。
   maximum_ttl: 3600 # 最大TTL。如果非零，大于这个数的应答的TTL会被修改成这个值。
-```
-
-经常用在 `forward/fast_forward` 插件后面改写上游应答的 TTL。
-
-```yaml
-- 'forward'
-- 'ttl'
 ```
 
 ### bufsize 修改请求的 EDNS0 的 UDP 负载大小
@@ -255,7 +276,7 @@ args:
 以下两个插件都可以转发请求至上游服务器获取应答。均支持 UDP，TCP，DoT，DoH，但略有不同。
 
 - `forward` 功能更多，有 bootstrap，DoQ，最快 IP 等。
-- `fast_forward` 消耗资源少，延时低，支持 socks 代理。支持 TCP 连接复用等。
+- `fast_forward` 消耗资源少，支持 socks 代理。支持 TCP 连接复用等。
 
 ### fast_forward
 
@@ -295,7 +316,7 @@ args:
 
 - `dial_addr`: 如果服务器地址是域名，这个参数可以手动指定实际地址。格式 `ip:port`。
 - `idle_timeout` 连接复用空连接最长保持时间。单位: 秒。不同协议默认值不同。DoH: 30 (自动启用，自动协商)，TCP/DoT: 0 (无法自动协商，默认禁用，需手动启用连接复用)。
-  - 不是什么黑科技，是 RFC 标准，没有兼容性问题。几乎所有知名公共服务器 (比如 Cloudflare，Google)都支持连接复用。
+  - 不是什么黑科技，是 RFC 7766 标准，没有兼容性问题。几乎所有知名公共服务器 (比如 Cloudflare，Google)都支持连接复用。
   - DoH 默认启用，会自动协商。如果服务器支持复用就会复用。
   - TCP/DoT 服务器无法自动协商。可以尝试先设置 `idle_timeout` 启用连接复用，然后用 `dig` 之类的测试工具观察第一次请求和后续请求的延时变化，判断服务器是否支持连接复用。
 - `trusted` 可信服务器。
@@ -434,8 +455,8 @@ args:
 - 插件添加新 IP 时**相当于**执行了 `nft add element <table_family> <table_name> <set_name> {<IP>/<mask>...}` 命令。
 - 插件使用 netlink 直接与内核通信，不依靠 `/sbin/nft` 命令。大流量时不会有性能问题。
 - 该插件不会创建对应的 set。set 需要由用户提前创建。
-- set 可以设置 `timeout` 来实现自动清除长时间没有用到的地址。
-- set 可以设置 `interval` flag，这样地址会以 IP 段的方式存储，更高效。
+- set 建议设置 `timeout` 来实现自动清除长时间没有用到的地址。
+- set 建议设置 `interval` flag，这样地址会以 IP 段的方式存储，更高效。
 
 创建 nftables set 命令示例:
 
@@ -446,133 +467,6 @@ nft add set inet <table_name> <set_name6> {type ipv6_addr\; timeout 7d3h8m45s \;
 ```
 
 ## 其他
-
-### cache 缓存
-
-缓存 DNS 应答的插件。可以使用内存缓存。也可以使用 Redis 作为外部缓存。如果缓存命中，则返回应答并跳过后续插件。如果没有命中，则继续执行后续插件。不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
-
-以下预初始化的插件 `tag` 可直接使用:
-
-- `_default_cache`: 默认配置的内存缓存。
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'cache'
-args:
-  size: 1024  # 缓存大小。单位: 条。默认: 1024。1w 条缓存大约会占用 1M 内存。
-
-  # redis 外部缓存地址。
-  # 如果非空，将使用外部 redis 作为缓存。size 参数将不会有用。缓存大小由 redis 控制。
-  # TCP 连接: `redis://<user>:<password>@<host>:<port>/<db_number>`
-  # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
-  redis: 'redis://localhost:6379/0'
-
-  # lazy cache 设定。
-  # 所有应答都会在缓存中存留 lazy_cache_ttl 秒。
-  # 如果命中过期的应答，则会立即返回 TTL 为 lazy_cache_reply_ttl 的应答，然后后台去更新该应答。
-  lazy_cache_ttl: 0        # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
-                                  # RFC 8767 的建议值 86400（1天）~ 259200（3天）
-  lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
-```
-
-Tips:
-
-- 让服务器的缓存区分不同地区用户: 只需在 `cache` 前面运行 `ecs`。因为运行到 `cache` 时，不同地区的用户相同的域名请求的是不同的(带有不同的 ECS 地址)，缓存不会被相互覆盖。
-
-### hosts
-
-手动设定域名的 IP。如果 hosts 中存在记录，则生成应答并跳过后续插件。如果没有，则继续执行后续插件。
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'hosts'
-args:
-  hosts:
-    - 'google.com 108.177.122.113' # 可以是一条记录
-    - 'ext:./hosts'                # 可以 `ext:` 为前缀，从外部文件导入。
-```
-
-格式:
-
-- 域名规则在前，IP 在后。支持一行多个 IP，支持 IPv6。支持多行合并。
-- 如果域名规则的类型被省略，则默认是 `full` 完整匹配。
-- 域名匹配规则说明详见: [这里](#域名匹配规则)
-
-格式示例:
-
-```txt
-# 支持一行多个 IP
-dns.google 8.8.8.8 2001:4860:4860::8888 ...
-# 支持多行合并，会和上面的数据合并在一起，而不是覆盖。
-dns.google 8.8.4.4
-
-# 其他域名规则类型
-domain:dns.cloudflare.com 104.16.133.229
-keyword:dns.google 8.8.8.8
-regexp:^dns\.google$ 8.8.8.8
-```
-
-### arbitrary 返回任意应答 (实验性)
-
-`arbitrary` 可以构建任意应答。
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'arbitrary'
-args:
-  rr:   # resource record
-    - 'dns.google IN A ANSWER dns.google. IN A 8.8.8.8'
-    - 'dns.google IN AAAA ANSWER dns.google. IN AAAA 2001:4860:4860::8888'
-    - 'ext:./rr.txt'  # 以 `ext:` 开头，从外部文件导入。
-```
-
-格式示例:
-
-```txt
-# [qName]   [qClass]  [qType] [section] [RFC 1035 resource record ...]
-dns.google  IN        A       ANSWER    dns.google. IN A 8.8.8.8
-dns.google  IN        A       ANSWER    dns.google. IN A 8.8.4.4
-dns.google  IN        AAAA    ANSWER    dns.google. IN AAAA 2001:4860:4860::8888
-example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. username.example.com. ( 2020091025 7200 3600 1209600 3600 )
-```
-
-- `qName`: 请求的域名的匹配规则。可选多种匹配模式:
-  - 如果域名规则的类型被省略，则默认是 `full` 完整匹配。
-  - 域名匹配规则详见: [这里](#域名匹配规则)
-- `qClass`, `qType`: 请求的类型。可以是字符，比如 `A`，`AAAA` 等，必须大写，理论上支持所有类型。如果遇到不支持，也可以换成对应数字。
-- `section`: 该资源记录在应答的位置。可以是 `ANSWER`, `NS`, `EXTRA`。
-- `RFC 1035 resource record`: RFC 1035 格式的资源记录 (resource record)。不支持换行，域名不支持缩写。具体格式可以参考 [Zone file](https://en.wikipedia.org/wiki/Zone_file) 或自行搜索。
-
-运行方式: 如果 `qName`,  `qClass`, `qType` 成功匹配请求，则将所有对应的 `RFC 1035 resource record` 的记录放在应答 `section` 部分。然后终止插件执行，返回应答。
-
-### single_flight 去除重复请求
-
-如果同时有多个相同的请求经过 `single_flight` ，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。
-
-`single_flight` 插件**不可重复使用**。执行序列如有多个地方需要去重，必须初始化多个 `single_flight` 实例。否则逻辑会错乱。
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'single_flight'
-    #  没有参数。初始化实例即可。
-```
-
-`_single_flight` 是一个预初始化插件，可直接使用。(但切记不可重复使用)
-
-Tips:
-
-- `single_flight` 用于抑制向上游发送重复请求。但并不是把下游的重复请求丢弃，因此对下游无影响。
-- 如果上游连接可靠，下游存在大量双发或多发。使用该插件能减少不必要的转发，减少负载。(比如部署在服务器上)
-- 如果上游连接不可靠，因为该插件会抑制所有重试连接，会使情况变得更糟。(比如本地宽带网络状况很糟)
-- 如果性能不存在问题，则没必要使用这个插件。该插件主要用于服务器。
 
 ### sleep 延时执行
 
@@ -599,7 +493,9 @@ args:
 tag: ''
 type: 'server'
 args:
-  entry:                 # 执行序列。该插件收到的请求将会运行这个序列
+  
+  # 执行序列。该插件收到的请求将会运行这个序列。运行结束后，送应答回客户端。
+  entry:                                  
     - 'cache'
     - 'sequence'
     - ...
@@ -612,12 +508,12 @@ args:
       cert: '/path/to/my/cert' # `dot`, `doh` 必需。PEM 格式的证书文件。
       key: '/path/to/my/key'   # `dot`, `doh` 必需。PEM 格式的密钥文件。
       url_path: '/dns-query'   # url 路径。适用于 `doh`, `http`。如果为空，则任意路径的请求都能被处理。
-      get_user_ip_from_header: 'X-Forwarded-For' # 适用于 `doh`, `http`。尝试从反向代理的 HTTP 头获取用户 IP。
+      get_user_ip_from_header: 'X-Forwarded-For'  # 适用于 `doh`, `http`。尝试从反向代理的 HTTP 头获取用户 IP。
 ```
 
-- `tcp`, `dot` 支持 RFC 7766 连接复用。
-- `doh` 为 RFC 8844 标准。支持 `GET` 和 `POST`，支持 HTTP/2。
-- `http` 是没有 TLS 的 `doh`，需配合 HTTPS 反向代理使用。
+- `tcp`, `dot` 协议支持 RFC 7766 连接复用。
+- `doh` 协议为 RFC 8844 标准。支持 `GET` 和 `POST`，支持 HTTP/2。
+- `http` 协议是没有 TLS 的 `doh`，需配合 HTTPS 反向代理使用。
 - `timeout`: 这个值限定了收到的请求的最长处理时间。如果处理请求的执行序列用时超过这个时间，会被强制终止，并返回一个超时错误。
 - `max_concurrent_queries`: 最大并发处理请求数。一个插件内启动的所有服务器共享这个限制。这是软限制，溢出的请求不会立即被丢弃，而是进入等待，如果直到 `timeout` 超时还没有被处理，才会被丢弃。但如果等待的请求数超过该值的三倍，则新请求会被立即丢弃。
 
@@ -714,11 +610,106 @@ v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满
 - O(log_2(n))
 - 每载入 1w IP 约占用 256KB 内存。
 
----
-
-到底了！没有找到想要的功能么？提交一个 [Feature request](https://github.com/IrineSistiana/mosdns/issues/new?assignees=&labels=&template=feature_request.md&title=%5BFeature+request%5D)。
-
 # 补充
+
+## 什么是执行序列
+
+执行序列是一个数组，定义了插件运行的顺序与逻辑。很多插件会用到"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
+
+一个"执行序列"由若干"命令"构成，会从前到后依次执行。"命令"可以是:
+
+- 一个可执行插件的 tag。
+- `if`: 有条件执行。
+- `parallel`: 并行执行。
+- `fallback`: 回滚执行。
+
+格式说明:
+
+```yaml
+# 命令可以是一个可执行插件的 tag。比如:
+- 'hosts'
+- 'cache'
+- 'ecs'
+
+# 可以是 if 条件。
+# 执行方式: 条件为真 -> 执行 `exec` 内的序列。
+# 条件必须是匹配器插件的 tag。
+# if 和 if_and 只会生效一个，优先 if。
+- if: # `或`条件。任意匹配器为真即为真。
+    - 'query_matcher'
+    - '!query_matcher'  # 加 `!` 前缀可实现取反。
+  if_and: # `与`条件。所有匹配器为真才为真。
+    - 'query_matcher'
+    - '!query_matcher'
+  exec:  # 条件为真后会执行的序列。
+    - 'forward'
+    - 'ttl'
+
+# 可以是 parallel。
+# 是执行序列数组的数组。(二维数组)
+# 并行运行其内部的执行序列。取最先返回的应答。
+- parallel:
+    - - 'ecs_1'     # 执行序列 #1。
+      - 'forward_1'
+    - - 'ecs_2'     # 执行序列 #2。
+      - 'forward_2'
+    # ...           # 不限并行数，可继续添加。
+  timeout: 0  # 并行队列超时。单位: 秒。可省略。
+              # 默认 0: 使用默认超时策略: 任意队列成功应答后，停止其他队列运行。
+              # 如果仅需要获得应答，建议默认，这样可以节省资源。
+              # 非零值: 该 parallel 每个分支的超时都是独立的。可确保即使请求已经完成
+              # 后队列内的命令仍然会继续执行。
+
+# 可以是 fallback。
+# fallback 有两种触发方式。详见下文。
+- primary:            # 主要执行序列。
+    - 'ecs_1'
+    - 'forward_1'
+  secondary:          # 次要执行序列。
+    - 'ecs_2'
+    - 'forward_2'
+  stat_length: 10   # 常规 fallback 统计长度。默认 0，禁用常规 fallback。可省略。
+  threshold: 5      # 常规 fallback 触发阈值。不可大于统计长度。默认 0。可省略。
+  fast_fallback: 200    # 快速 fallback 触发阈值。单位: 毫秒。默认: 0，禁用快速 fallback。可省略。
+  always_standby: true # 快速 fallback secondary 始终待命。可省略。
+```
+
+`_end` 是一个预初始化插件，当运行到 `_end` 时，会终止执行序列运行。
+
+<details><summary>fallback 两种触发方式说明</summary><br>
+
+- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次无应答，则**下次请求**会一并执行次序列。取最先返回的应答。
+- 快速 fallback: 对于每一个请求，如果主序列运行结束了但没有返回应答，或者在 `fast_fallback` 毫秒后仍在运行无应答，则立即开始执行次序列，取最先返回的应答。如果任意序列返回了应答，这个请求就不会失败。比常规 fallback 策略更激进，次序列可能运行的更频繁。
+  - secondary 始终待命: 如果设为 `true`，则对于每一个请求，次序列都会和主序列一并执行，其结果将会在需要回滚时(没有返回应答或超时)，直接被使用。进一步降低响应时间。
+- 快速和常规 fallback 可以同时启用。
+- 
+</details>
+
+<details><summary><code>fallback</code>，<code>parallel</code> 内部序列是独立的</summary><br>
+
+`fallback`，`parallel` 里面的执行序列是继承了外层序列的状态，但相互独立的新的序列。在序列内对请求或应答的修改，不会影响其他序列。同样 `_end`，`cache` 等能提前终止序列运行的插件，也只会终止自身序列，不会对外层序列产生影响。
+
+_程序员白话文: 内部序列是在新线程运行的。_
+
+以 `parallel` 为例:
+
+```yaml
+- 'ecs'   # 外层序列为请求添加了 ECS。
+- parallel:
+    - - 'forward_1'   # 内部序列继承了外层序列的状态，请求都会带有 ECS。
+    - - 'forward_2'
+```
+
+```yaml
+- parallel:
+    - - 'ecs'         # 在内部某个序列上添加 ECS。只会在本序列生效。
+      - 'forward_1'
+      - '_end'        # _end 也只终止自身，不会影响其它序列。
+    - - 'forward_2'
+- 'forward_local'
+```
+
+</details>
 
 ## 域名匹配规则
 
@@ -735,3 +726,8 @@ v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满
 - 每载入 1w 域名约占用 1m 内存。
 - 即使是嵌入式设备，只要内存不是非常的小，也可以使用像 [oisd](https://oisd.nl/downloads)里的 `domains full` 这种百万数量级的广告域名屏蔽表。
 - `keyword` 和 `regexp` 匹配复杂度为线性。
+
+---
+
+到底了！没有找到想要的功能么？提交一个 [Feature request](https://github.com/IrineSistiana/mosdns/issues/new?assignees=&labels=&template=feature_request.md&title=%5BFeature+request%5D)。
+
