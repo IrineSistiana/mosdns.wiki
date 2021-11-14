@@ -33,12 +33,6 @@ library:
 
 可用的插件类型 `type` 和其对应的 `args` 参数设置，详见: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)。
 
-每个初始化好了的插件都是独立的，互不影响。所以同类型的插件可以初始化任意多个，只要插件的 `tag` 不能重复就行。
-
-一些常用的插件已经被 mosdns 预先初始化好了，`tag` 以 `_` 开头以便区分。可以直接调用。
-
-mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确**(比如 `sequence` 里的某个 `tag` 是否存在，是否可以用在 `if` 匹配等等)。不正确的插件 `tag`，只有被运行时才会报错。所以程序成功加载不代表配置文件逻辑没有问题。
-
 ---
 
 ## 配置模板
@@ -81,8 +75,6 @@ plugin:
 
 这个配置文件会优先域名分流然后 IP 分流。使用了 [V2Ray 路由规则文件加强版](https://github.com/Loyalsoldier/v2ray-rules-dat) 的 IP 和域名资源。下载 `geoip.dat` 和 `geosite.dat` 文件到 mosdns 的目录后，该配置就可以复制后直接使用。
 
-关于 IP 分流: 这个配置使用的方案和原版 ChinaDNS 思路一样，并发请求 local 和 remote，然后过滤掉 local 非本地的 IP。但相比原版方案，该方案可有效避免 local 因网络延时波动被 remote 抢答。详细分流原理和过程请参考 `执行序列 fallback` 的工作流程。
-
 ```yaml
 log:
   level: info
@@ -99,7 +91,7 @@ plugin:
       entry:
         - mem_cache       # 启用缓存
         - main_sequence   # 逻辑
-      server:       # 服务器监听地址与协议。
+      server:
         - protocol: udp
           addr: 127.0.0.1:53
         - protocol: tcp

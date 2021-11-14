@@ -1,3 +1,5 @@
+- [写在最前](#写在最前)
+- [什么是执行序列](#什么是执行序列)
 - [可执行插件](#可执行插件)
   - [sequence 包装执行序列的插件](#sequence-包装执行序列的插件)
   - [常用功能](#常用功能)
@@ -28,10 +30,111 @@
   - [域名匹配器](#域名匹配器)
   - [IP 匹配器](#ip-匹配器)
 - [补充](#补充)
-  - [什么是执行序列](#什么是执行序列)
   - [域名匹配规则](#域名匹配规则)
 
 ---
+
+# 写在最前
+
+mosdns 会按照配置文件中的设置将插件初始化。每个初始化的插件都是独立的，互不影响。所以同 `type` 的插件可以初始化任意多个，只要插件的 `tag` 不能重复就行。
+
+一些常用的插件配置已经被 mosdns 预先初始化好了，`tag` 以 `_` 开头以便区分。可以直接调用。
+
+mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确**(比如执行序列里的某个 `tag` 是否存在，是否可以用在 `if` 匹配等等)。不正确的插件 `tag`，只有被运行时才会报错。所以程序成功加载不代表配置文件逻辑没有问题。
+
+# 什么是执行序列
+
+mosdns 可以定义一种叫"执行序列"的数组来定义插件运行的顺序。不止一个插件可以定义"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
+
+格式说明:
+
+```yaml
+# 命令可以是一个可执行插件的 tag。比如:
+- 'hosts'
+- 'cache'
+- 'ecs'
+
+# 可以是 if 条件。
+# 执行方式: 条件为真 -> 执行 `exec` 内的序列。
+# 条件必须是匹配器插件的 tag。
+# if 和 if_and 只会生效一个，优先 if。
+- if: # `或`条件。任意匹配器为真即为真。
+    - 'query_matcher'
+    - '!query_matcher'  # 加 `!` 前缀可实现取反。
+  if_and: # `与`条件。所有匹配器为真才为真。
+    - 'query_matcher'
+    - '!query_matcher'
+  exec:  # 条件为真后，运行的执行序列。
+    - 'forward'
+    - 'ttl'
+  else_exec: # 否则执行的执行序列
+    - 'forward'
+    - 'ttl'
+
+# 可以是 parallel。
+# 并行运行其内部的执行序列。取最先返回的应答。
+- parallel:
+    - - 'ecs_1'     # 执行序列 #1。
+      - 'forward_1'
+    - - 'ecs_2'     # 执行序列 #2。
+      - 'forward_2'
+    # ...           # 不限并行数，可继续添加。
+  timeout: 0  # 并行队列超时。单位: 秒。可省略。
+              # 默认 0: 使用默认超时策略: 任意队列成功应答后，停止其他队列运行。
+              # 如果仅需要获得应答，建议默认，这样可以节省资源。
+              # 非零值: 该 parallel 每个分支的超时都是独立的。可确保即使请求已经完成
+              # 后队列内的命令仍然会继续执行。
+
+# 可以是 fallback。
+# fallback 有两种触发方式。详见下文。
+- primary:            # 主要执行序列。
+    - 'ecs_1'
+    - 'forward_1'
+  secondary:          # 次要执行序列。
+    - 'ecs_2'
+    - 'forward_2'
+  stat_length: 10   # 常规 fallback 统计长度。默认 0，禁用常规 fallback。可省略。
+  threshold: 5      # 常规 fallback 触发阈值。不可大于统计长度。默认 0。可省略。
+  fast_fallback: 200    # 快速 fallback 触发阈值。单位: 毫秒。默认: 0，禁用快速 fallback。可省略。
+  always_standby: true # 快速 fallback secondary 始终待命。可省略。
+```
+
+`_end` 是一个特殊的预初始化插件，当运行到 `_end` 时，会终止执行序列运行。(相当于程序里的 `return`)
+
+<details><summary>fallback 两种触发方式详细说明</summary><br>
+
+- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次问题，则**下次请求**会一并执行次序列。取最先返回的应答。
+- 快速 fallback: 对于每一个请求，如果主序列运行结束了但没有返回应答，或者在 `fast_fallback` 毫秒后仍在运行无应答，则立即开始执行次序列，取最先返回的应答。如果任意序列返回了应答，这个请求就不会失败。比常规 fallback 策略更激进，次序列可能运行的更频繁。
+  - secondary 始终待命: 如果设为 `true`，则对于每一个请求，次序列都会和主序列一并执行，其结果将会在需要回滚时(没有返回应答或超时)，直接被使用。进一步降低响应时间。
+- 快速和常规 fallback 可以同时启用。
+
+</details>
+
+<details><summary>fallback, parallel 内部的序列是独立的</summary><br>
+
+_程序员白话文: 内部序列是在新线程运行的。_
+
+`fallback`，`parallel` 里面的执行序列是继承了外层序列的状态，但相互独立的新的序列。在序列内对请求或应答的修改，不会影响其他序列。同样 `_end`，`cache` 等能提前终止序列运行的插件，也只会终止自身序列，不会对外层序列产生影响。
+
+以 `parallel` 为例:
+
+```yaml
+- 'ecs'   # 外层序列为请求添加了 ECS。
+- parallel:
+    - - 'forward_1'   # 内部序列继承了外层序列的状态，请求都会带有 ECS。
+    - - 'forward_2'
+```
+
+```yaml
+- parallel:
+    - - 'ecs'         # 在内部某个序列上添加 ECS。只会在本序列生效。
+      - 'forward_1'
+      - '_end'        # _end 也只终止自身，不会影响其它序列。
+    - - 'forward_2'
+- 'forward_local'
+```
+
+</details>
 
 # 可执行插件
 
@@ -41,7 +144,7 @@
 
 `sequence` 将一条执行序列包装成可执行插件。方便重复使用。当 `sequence` 运行时，会运行其内部的执行序列。
 
-执行序列说明详见: [什么是执行序列](#什么是执行序列)
+执行序列说明详见: [什么是执行序列](#执行序列)
 
 初始化参数说明:
 
@@ -62,7 +165,7 @@ args:
 
 ### cache 缓存
 
-缓存 DNS 应答的插件。可以使用内存缓存。也可以使用 Redis 作为外部缓存。如果缓存命中，则返回应答并跳过后续插件。如果没有命中，则继续执行后续插件。不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
+缓存 DNS 应答的插件。
 
 以下预初始化的插件 `tag` 可直接使用:
 
@@ -90,13 +193,17 @@ args:
   lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
 ```
 
+- 如果缓存命中，则返回应答并跳过后续插件。如果没有命中，则继续执行后续插件。
+- 不正常的应答(域名不存在，空记录，被截断等...)不会被缓存。
+
 Tips:
 
+- 外部缓存适合 mosdns 经常需要重启的场景。mosdns 重启后缓存不会丢失。
 - 让服务器的缓存区分不同地区用户: 只需在 `cache` 前面运行 `ecs`。因为运行到 `cache` 时，不同地区的用户相同的域名请求的是不同的(带有不同的 ECS 地址)，缓存不会被相互覆盖。
 
 ### hosts 域名映射 IP
 
-手动设定域名的 IP。如果 hosts 中存在记录，则生成应答并跳过后续插件。如果没有，则继续执行后续插件。
+手动设定域名的 IP。如果 hosts 中匹配到 IP，则生成应答并跳过后续插件。如果没有，则继续执行后续插件。
 
 初始化参数说明:
 
@@ -112,8 +219,8 @@ args:
 格式:
 
 - 域名规则在前，IP 在后。支持一行多个 IP，支持 IPv6。支持多行合并。
-- 如果域名规则的类型被省略，则默认是 `full` 完整匹配。
-- 域名匹配规则说明详见: [这里](#域名匹配规则)
+- 如果域名匹配方式被省略，则默认是 `full` 完整匹配。
+- 其他域名匹配方式详见: [这里](#域名匹配规则)
 
 格式示例:
 
@@ -122,11 +229,6 @@ args:
 dns.google 8.8.8.8 2001:4860:4860::8888 ...
 # 支持多行合并，会和上面的数据合并在一起，而不是覆盖。
 dns.google 8.8.4.4
-
-# 其他域名规则类型
-domain:dns.cloudflare.com 104.16.133.229
-keyword:dns.google 8.8.8.8
-regexp:^dns\.google$ 8.8.8.8
 ```
 
 ### arbitrary 返回任意应答 (实验性)
@@ -155,9 +257,8 @@ dns.google  IN        AAAA    ANSWER    dns.google. IN AAAA 2001:4860:4860::8888
 example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. username.example.com. ( 2020091025 7200 3600 1209600 3600 )
 ```
 
-- `qName`: 域名的匹配规则。可选多种匹配模式:
-  - 如果域名规则的类型被省略，则默认是 `full` 完整匹配。
-  - 域名匹配规则详见: [这里](#域名匹配规则)
+- `qName`: 域名匹配规则。如果匹配方式被省略，则默认是 `full` 完整匹配。
+  - 其他域名匹配方式详见 [域名匹配规则](#域名匹配规则)。
 - `qClass`, `qType`: 请求的类型。可以是字符，比如 `A`，`AAAA` 等，必须大写，理论上支持所有类型。如果遇到不支持，也可以换成对应数字。
 - `section`: 该资源记录在应答的位置。可以是 `ANSWER`, `NS`, `EXTRA`。
 - `RFC 1035 resource record`: RFC 1035 格式的资源记录 (resource record)。不支持换行，域名不支持缩写。具体格式可以参考 [Zone file](https://en.wikipedia.org/wiki/Zone_file) 或自行搜索。
@@ -166,7 +267,7 @@ example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. 
 
 ### single_flight 去除重复请求
 
-如果同时有多个相同的请求经过 `single_flight` ，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。
+如果同时有多个相同的请求经过 `single_flight` 插件，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。
 
 `single_flight` 插件**不可重复使用**。执行序列如有多个地方需要去重，必须初始化多个 `single_flight` 实例。否则逻辑会错乱。
 
@@ -494,7 +595,7 @@ tag: ''
 type: 'server'
 args:
   
-  # 执行序列。该插件收到的请求将会运行这个序列。运行结束后，送应答回客户端。
+  # 执行序列。收到的请求将会运行这个序列。运行结束后，送应答回客户端。
   entry:                                  
     - 'cache'
     - 'sequence'
@@ -585,7 +686,7 @@ Tips: CNAME 记录可能有助于识别该域名背后的关联域名，比如 C
 - 'ext:./geosite.dat:cn'        # 可以是 v2ray 域名数据文件。需用 `:` 指明类别。
 ```
 
-文本域名数据一条规则一行。如果域名规则的类型被省略，则默认是 `domain` 域匹配。
+文本域名数据一条规则一行。如果域名匹配方式被省略，则默认是 `domain` 域匹配。
 
 域名匹配规则说明详见: [这里](#域名匹配规则)
 
@@ -601,127 +702,25 @@ v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满
 - '2001:250::/31'
 - '192.168.1.1'
 # 可以是外部文件，用 `ext:` 作为前缀。
-- 'ext:./private_ip.list'   # 可以是文本文件。包含多条文本数据。
+- 'ext:./private_ip.list'   # 可以是纯文本文件。包含多条文本数据。
 - 'ext:./geoip.dat:cn'      # 可以是 v2ray geoip 文件。需用 `:` 指明类别。
 ```
 
 性能:
 
-- O(log_2(n))
+- 二分搜索，$O(log_2(n))$
 - 每载入 1w IP 约占用 256KB 内存。
 
 # 补充
 
-## 什么是执行序列
-
-执行序列是一个数组，定义了插件运行的顺序与逻辑。很多插件会用到"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
-
-一个"执行序列"由若干"命令"构成，会从前到后依次执行。"命令"可以是:
-
-- 一个可执行插件的 tag。
-- `if`: 有条件执行。
-- `parallel`: 并行执行。
-- `fallback`: 回滚执行。
-
-格式说明:
-
-```yaml
-# 命令可以是一个可执行插件的 tag。比如:
-- 'hosts'
-- 'cache'
-- 'ecs'
-
-# 可以是 if 条件。
-# 执行方式: 条件为真 -> 执行 `exec` 内的序列。
-# 条件必须是匹配器插件的 tag。
-# if 和 if_and 只会生效一个，优先 if。
-- if: # `或`条件。任意匹配器为真即为真。
-    - 'query_matcher'
-    - '!query_matcher'  # 加 `!` 前缀可实现取反。
-  if_and: # `与`条件。所有匹配器为真才为真。
-    - 'query_matcher'
-    - '!query_matcher'
-  exec:  # 条件为真后会执行的序列。
-    - 'forward'
-    - 'ttl'
-  else_exec: # 否则执行
-    - 'forward'
-    - 'ttl'
-
-# 可以是 parallel。
-# 是执行序列数组的数组。(二维数组)
-# 并行运行其内部的执行序列。取最先返回的应答。
-- parallel:
-    - - 'ecs_1'     # 执行序列 #1。
-      - 'forward_1'
-    - - 'ecs_2'     # 执行序列 #2。
-      - 'forward_2'
-    # ...           # 不限并行数，可继续添加。
-  timeout: 0  # 并行队列超时。单位: 秒。可省略。
-              # 默认 0: 使用默认超时策略: 任意队列成功应答后，停止其他队列运行。
-              # 如果仅需要获得应答，建议默认，这样可以节省资源。
-              # 非零值: 该 parallel 每个分支的超时都是独立的。可确保即使请求已经完成
-              # 后队列内的命令仍然会继续执行。
-
-# 可以是 fallback。
-# fallback 有两种触发方式。详见下文。
-- primary:            # 主要执行序列。
-    - 'ecs_1'
-    - 'forward_1'
-  secondary:          # 次要执行序列。
-    - 'ecs_2'
-    - 'forward_2'
-  stat_length: 10   # 常规 fallback 统计长度。默认 0，禁用常规 fallback。可省略。
-  threshold: 5      # 常规 fallback 触发阈值。不可大于统计长度。默认 0。可省略。
-  fast_fallback: 200    # 快速 fallback 触发阈值。单位: 毫秒。默认: 0，禁用快速 fallback。可省略。
-  always_standby: true # 快速 fallback secondary 始终待命。可省略。
-```
-
-`_end` 是一个预初始化插件，当运行到 `_end` 时，会终止执行序列运行。
-
-<details><summary>fallback 两种触发方式说明</summary><br>
-
-- 常规 fallback: 监控主序列最近 `stat_length` 次的请求状态，如果出现 `threshold` 次无应答，则**下次请求**会一并执行次序列。取最先返回的应答。
-- 快速 fallback: 对于每一个请求，如果主序列运行结束了但没有返回应答，或者在 `fast_fallback` 毫秒后仍在运行无应答，则立即开始执行次序列，取最先返回的应答。如果任意序列返回了应答，这个请求就不会失败。比常规 fallback 策略更激进，次序列可能运行的更频繁。
-  - secondary 始终待命: 如果设为 `true`，则对于每一个请求，次序列都会和主序列一并执行，其结果将会在需要回滚时(没有返回应答或超时)，直接被使用。进一步降低响应时间。
-- 快速和常规 fallback 可以同时启用。
-- 
-</details>
-
-<details><summary><code>fallback</code>，<code>parallel</code> 内部序列是独立的</summary><br>
-
-`fallback`，`parallel` 里面的执行序列是继承了外层序列的状态，但相互独立的新的序列。在序列内对请求或应答的修改，不会影响其他序列。同样 `_end`，`cache` 等能提前终止序列运行的插件，也只会终止自身序列，不会对外层序列产生影响。
-
-_程序员白话文: 内部序列是在新线程运行的。_
-
-以 `parallel` 为例:
-
-```yaml
-- 'ecs'   # 外层序列为请求添加了 ECS。
-- parallel:
-    - - 'forward_1'   # 内部序列继承了外层序列的状态，请求都会带有 ECS。
-    - - 'forward_2'
-```
-
-```yaml
-- parallel:
-    - - 'ecs'         # 在内部某个序列上添加 ECS。只会在本序列生效。
-      - 'forward_1'
-      - '_end'        # _end 也只终止自身，不会影响其它序列。
-    - - 'forward_2'
-- 'forward_local'
-```
-
-</details>
-
 ## 域名匹配规则
 
-域名规则有多个类型:
+域名规则有多个匹配方式:
 
-- 以 `domain:` 开头，域匹配。e.g: `google.com` 会匹配自身，以及其子域名 `www.google.com`, `maps.google.com` 等。
-- 以 `full:` 开头，完整匹配。e.g: `google.com` 只会匹配自身。
-- 以 `keyword:` 开头，关键字匹配。e.g: `google.com` 会匹配包含这个字段的域名，如 `google.com.hk`, `www.google.com.hk`。
-- 以 `regexp:` 开头，正则匹配([Golang 标准](https://github.com/google/re2/wiki/Syntax))。e.g: `.+\.google\.com$`。
+- 以 `domain:` 开头，域匹配。e.g: `domain:google.com` 会匹配自身 `google.com`，以及其子域名 `www.google.com`, `maps.l.google.com` 等。
+- 以 `full:` 开头，完整匹配。e.g: `full:google.com` 只会匹配自身。
+- 以 `keyword:` 开头，关键字匹配。e.g: `keyword:google.com` 会匹配包含这个字段的域名，如 `google.com.hk`, `www.google.com.hk`。
+- 以 `regexp:` 开头，正则匹配([Golang 标准](https://github.com/google/re2/wiki/Syntax))。e.g: `regexp:.+\.google\.com$`。
 
 性能:
 
