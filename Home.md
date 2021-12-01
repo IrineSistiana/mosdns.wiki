@@ -11,6 +11,8 @@
     - [Docker](#docker)
     - [其他](#其他)
   - [命令帮助](#命令帮助)
+  - [其他项目](#其他项目)
+    - [mosdns-cn](#mosdns-cn)
 
 ---
 
@@ -23,7 +25,7 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 以下是自带插件的功能。详细参数说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
 
 - 服务器插件:
-  - `server`: 可以启动多个 DNS 服务器。支持常见的 UDP, TCP, DoT, DoH(RFC 8484) 协议。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
+  - `server`: 可以启动 DNS 服务器。支持常见的 UDP, TCP, DoT, DoH(RFC 8484) 协议。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
 - 匹配器插件:
   - `query_matcher`: 可以匹配请求的来源 IP，域名，QTYPE 和 QCLASS。
   - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
@@ -33,7 +35,9 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
     - `forward`: 还支持 bootstrap，IP 测速，最新的 DoQ 协议。
     - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
   - 常用功能
-    - `cache`: 可以缓存应答。支持 EDNS0 扩展。可以使用内存缓存，也可以使用 Redis 作为外部缓存。支持 lazy cache。
+    - `cache`: 可以缓存应答。
+      - 支持使用 Redis 作为外部缓存。重启程序不用担心会丢缓存了。
+      - 支持 lazy cache 机制，可以优化糟糕网络环境下的应答响应时间。
     - `single_flight`: 可以去除重复请求。
     - `hosts`: 域名映射 IP。支持映射多 IP。域名支持正则匹配等多种匹配模式。
     - `arbitrary`: 自定义构建并返回包含任意记录的应答。
@@ -53,12 +57,6 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 配置说明和示例，详见: [wiki/Configuration](https://github.com/IrineSistiana/mosdns/wiki/Configuration)
 
-还有一个免配置的命令行精简版: [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)。
-
-- 包括了 mosdns 的常用功能(缓存, hosts, 修改应答的 TTL 等)。
-- 可选类似 ChinaDNS 的分流功能。可以同时根据域名和 IP 分流，更准确。
-- 无需配置文件，只需一行命令。开箱三分钟即可使用。
-
 ## 安装
 
 ### Windows 一键脚本安装教程
@@ -70,7 +68,7 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 ### Openwrt init 脚本安装教程
 
-以下步骤可用于官方 OpenWrt 19.07/21.02。
+*注: 以下步骤在只在官方 OpenWrt 19.07/21.02 验证过。*
 
 1. 将这个脚本 [mosdns-init-openwrt](https://github.com/IrineSistiana/mosdns/blob/master/scripts/openwrt/mosdns-init-openwrt) 下载并保存，放在 OpenWrt 的 `/etc/init.d/`。
 2. 下载 release 预编译包，并将里面所有文件解压。
@@ -140,5 +138,16 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
   - e.g. `-bench-ip-matcher ./ip.list`
 - 生成一个配置文件模板至该路径: `-gen string`
   - e.g. `-gen ./config-template.yaml`
+
+## 其他项目
+
+### [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)
+
+mosdns-cn 的设计思路是“极简配置，极速上手”。适合用在终端设备，保护 DNS 的安全。
+
+- 无需折腾配置文件。只需一行命令。三分钟开箱即用。
+- 可作为简单转发器使用。也可以本地/远程 DNS 分流。会同时根据域名和 IP 分流，更准确。
+- 是使用 mosdns 的插件构建的所以包括了 mosdns 诸多常用功能和特性。
+  - lazy cache, 外部 cache，hosts, 修改应答的 TTL，广告屏蔽，socks5，连接复用...
 
 ---

@@ -557,7 +557,7 @@ args:
 - 插件使用 netlink 直接与内核通信，不依靠 `/sbin/nft` 命令。大流量时不会有性能问题。
 - 该插件不会创建对应的 set。set 需要由用户提前创建。
 - set 建议设置 `timeout` 来实现自动清除长时间没有用到的地址。
-- set 建议设置 `interval` flag，这样地址会以 IP 段的方式存储，更高效。
+- set 建议设置 `interval` flag。插件会自动识别这个 flag，然后会以 IP 段的方式存储 IP。
 
 创建 nftables set 命令示例:
 
@@ -669,8 +669,6 @@ args:
   logical_and: false        # 逻辑"与"模式。必须满足所有匹配条件才会返回 `true`。
 ```
 
-Tips: CNAME 记录可能有助于识别该域名背后的关联域名，比如 CDN。
-
 ## 域名匹配器
 
 配置示例:
@@ -724,12 +722,11 @@ v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满
 
 性能:
 
-- `domain` 和 `full` 匹配使用 HashMap，O(1) 复杂度。载入再多的域名匹配也几乎不消耗 CPU。
-- 每载入 1w 域名约占用 1m 内存。
+- `domain` 和 `full` 匹配使用 HashMap，O(1)。载入再多的域名匹配也几乎不消耗 CPU。
 - 即使是嵌入式设备，只要内存不是非常的小，也可以使用像 [oisd](https://oisd.nl/downloads)里的 `domains full` 这种百万数量级的广告域名屏蔽表。
-- `keyword` 和 `regexp` 匹配复杂度为线性。
+- `keyword` 和 `regexp` 是遍历匹配，O(n)。不建议导入太多。
+- 每载入 1w 域名约占用 1m 内存。
 
 ---
 
 到底了！没有找到想要的功能么？提交一个 [Feature request](https://github.com/IrineSistiana/mosdns/issues/new?assignees=&labels=&template=feature_request.md&title=%5BFeature+request%5D)。
-
