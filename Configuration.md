@@ -3,6 +3,7 @@
 - [如何配置 mosdns](#如何配置-mosdns)
   - [基本配置文件格式](#基本配置文件格式)
   - [配置模板](#配置模板)
+  - [高级配置文件操作](#高级配置文件操作)
 
 ## 基本配置文件格式
 
@@ -71,7 +72,7 @@ plugin:
 
 </details>
 
-<details><summary>稍微复杂的配置: 能屏蔽广告域名，能禁用 IPv6，还可以本地/远程域名分流。点击展开</summary><br>
+<details><summary>稍微复杂的配置: 能屏蔽广告域名，还可以本地/远程域名分流。点击展开</summary><br>
 
 这个配置文件会优先域名分流然后 IP 分流。使用了 [V2Ray 路由规则文件加强版](https://github.com/Loyalsoldier/v2ray-rules-dat) 的 IP 和域名资源。下载 `geoip.dat` 和 `geosite.dat` 文件到 mosdns 的目录后，该配置就可以复制后直接使用。
 
@@ -112,12 +113,6 @@ plugin:
             - query_is_ad_domain    # 已知的广告域名
           exec:
             - _block_with_nxdomain  # 生成 NXDOMAIN 应答
-            - _end
-
-        - if:
-            - _qtype_AAAA           # 如果请求是 AAAA (ipv6) 类型
-          exec:
-            - _block_with_empty_response  # 生成空白应答
             - _end
 
         - if:
@@ -200,3 +195,32 @@ plugin:
 ```
 
 </details>
+
+## 高级配置文件操作
+
+配置文件里可以使用 `${{ cmd }}` 语法，里面的命令 `cmd` 会被执行，然后自身会被 `cmd` 的输出替换。
+
+使用示例:
+
+```yaml
+# 自动获取 DNS 地址。
+- tag: forward_local
+  type: forward
+  args:
+    upstream:
+      - addr: ${{ echo 223.5.5.5 }}
+```
+
+```yaml
+# 自动更新资源文件。update_ad_domain.sh 负责更新资源文件然后返回资源文件的地址。
+- tag: query_is_ad_domain
+  type: query_matcher
+  args:
+    domain:
+      - 'ext:${{ ./update_ad_domain.sh }}'
+```
+
+```yaml
+# 远程配置文件。
+${{ wget -O - https://my/config.yaml }}
+```

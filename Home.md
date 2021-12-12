@@ -143,9 +143,9 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
 
 ### [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)
 
-mosdns-cn 的设计思路是“极简配置，极速上手，人人可用”。适用于没什么特殊需求的终端设备，保护 DNS 的安全的同时还附带一些常用的小功能。
+mosdns-cn 的设计思路是“极简配置，极速上手”。适用于没什么特殊需求的终端设备。
 
-- 无需折腾配置文件。只需一行命令。三分钟开箱即用。
+- 无需专业知识，无需折腾配置文件。只需一行命令。三分钟开箱即用。
 - 可作为简单转发器使用。也可以本地/远程 DNS 分流。会同时根据域名和 IP 分流，更准确。
 - 因为 mosdns-cn 基于 mosdns 的插件构建，所以包括了 mosdns 诸多常用功能和特性。
   - lazy cache, 外部 cache，hosts, 修改应答的 TTL，广告屏蔽，socks5，连接复用...
