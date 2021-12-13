@@ -36,12 +36,13 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
     - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
   - 常用功能
     - `cache`: 可以缓存应答。
-      - 支持使用 Redis 作为外部缓存。重启程序不用担心会丢缓存了。
+      - 支持使用 Redis 作为外部缓存。重启程序不会丢缓存了。
       - 支持 lazy cache 机制，可以优化糟糕网络环境下的应答响应时间。
     - `single_flight`: 可以去除重复请求。
     - `hosts`: 域名映射 IP。支持映射多 IP。域名支持正则匹配等多种匹配模式。
     - `arbitrary`: 自定义构建并返回包含任意记录的应答。
-  - 修改请求
+    - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。
+      - 相比强行屏蔽所有 IPv6/4 请求的方法，`_prefer_ipv4/6` 不会影响纯 IPv6/4 域名的解析。
     - `bufsize`: 可以修改请求的 EDNS0 的 UDP 负载大小。防止 UDP 碎片。
     - `ecs`: 可以在请求上附加 ECS。ECS 可以自动使用客户的 IP 地址，也可以使用预设地址。支持自定义地址掩码长度。
     - `_no_ecs`: 可以删除请求和应答中的 ECS。
@@ -68,7 +69,7 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 ### Openwrt init 脚本安装教程
 
-*注: 以下步骤在只在官方 OpenWrt 19.07/21.02 验证过。*
+*注: 以下步骤在只在官方 OpenWrt 19.07/21.02 验证过。其他修改版本不一定适用。*
 
 1. 将这个脚本 [mosdns-init-openwrt](https://github.com/IrineSistiana/mosdns/blob/master/scripts/openwrt/mosdns-init-openwrt) 下载并保存，放在 OpenWrt 的 `/etc/init.d/`。
 2. 下载 release 预编译包，并将里面所有文件解压。

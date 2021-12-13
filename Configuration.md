@@ -198,27 +198,29 @@ plugin:
 
 ## 高级配置文件操作
 
-配置文件里可以使用 `${{ cmd }}` 语法，里面的命令 `cmd` 会被执行，然后自身会被 `cmd` 的输出替换。
+配置文件里可以使用 `${{ cmd }}` 语法，里面的命令 `cmd` 会被执行，然后自身会被 `cmd` 的 stdout 输出替换。
 
 使用示例:
 
 ```yaml
-# 自动获取 DNS 地址。
-- tag: forward_local
-  type: forward
+# 自动获取本机外网地址作为 ECS 地址。
+- tag: 'ecs'
+  type: 'ecs'
   args:
-    upstream:
-      - addr: ${{ echo 223.5.5.5 }}
+    ipv4: '${{ ./my-ip.sh -4 }}'
+    ipv6: '${{ ./my-ip.sh -6 }}'
 ```
 
 ```yaml
-# 自动更新资源文件。update_ad_domain.sh 负责更新资源文件然后返回资源文件的地址。
+# 自动下载和更新资源文件。download_ad_domain.sh 负责下载和更新资源文件然后返回资源文件的地址。
 - tag: query_is_ad_domain
   type: query_matcher
   args:
     domain:
-      - 'ext:${{ ./update_ad_domain.sh }}'
+      - 'ext:${{ ./download_ad_domain.sh }}'
 ```
+
+`${{ cmd }}` 的 stdout 可以输出多行。所以可以生成多行甚至全部的配置文件。
 
 ```yaml
 # 远程配置文件。
