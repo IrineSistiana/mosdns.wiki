@@ -216,17 +216,19 @@ plugin:
 
 ## 高级配置文件操作
 
-配置文件里可以使用 `${{ cmd }}` 语法，里面的命令 `cmd` 会被执行，然后自身会被 `cmd` 的 stdout 输出替换。
+在解析 yaml 之前，配置文件如果有 `${{ cmd }}`，里面的命令 `cmd` 会被执行，然后自身会被 stdout 输出替换。如果 stdout 输出内仍包含 `${{ }}` 解构则会继续替换下去。`cmd` 的 stderr 会重定向至 mosdns 的 stderr。如果 `cmd` 失败，则 mosdns 也会报错退出。
 
-使用示例:
+限制: 解析器是简单的搜索和替换，所以这个语法没有转义字符，`cmd` 和其 stdout 不能有单独的 `${{` 和 `}}`，否则会解析失败。
+
+使用场景举例:
 
 ```yaml
 # 自动获取本机外网地址作为 ECS 地址。
 - tag: 'ecs'
   type: 'ecs'
   args:
-    ipv4: '${{ ./my-ip.sh -4 }}'
-    ipv6: '${{ ./my-ip.sh -6 }}'
+    ipv4: '${{ ./get_my_ip.sh -4 }}'
+    ipv6: '${{ ./get_my_ip.sh -6 }}'
 ```
 
 ```yaml
