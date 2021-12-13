@@ -22,7 +22,7 @@ plugin:               # 插件设置
       - arg1: ...
       - arg2: ...
 
-# 从格外的配置文件继续载入 plugin 配置。如果配置文件太长不好管理，可以拆分。
+# 从格外的配置文件继续载入除 log 以外的配置。如果配置文件太长不好管理，可以拆分。
 include:
   - './upstream.yaml'
 
@@ -74,7 +74,15 @@ plugin:
 
 <details><summary>稍微复杂的配置: 能屏蔽广告域名，还可以本地/远程域名分流。点击展开</summary><br>
 
-这个配置文件会优先域名分流然后 IP 分流。使用了 [V2Ray 路由规则文件加强版](https://github.com/Loyalsoldier/v2ray-rules-dat) 的 IP 和域名资源。下载 `geoip.dat` 和 `geosite.dat` 文件到 mosdns 的目录后，该配置就可以复制后直接使用。
+这个配置文件会
+
+- 屏蔽广告域名。
+- 根据域名表对类别已知的域名进行分流。
+- 根据 IP 表和域名的解析到的 IP 对类别未知的域名进行分流。
+- 双栈远程域名只返回 IPv4 地址。不影响纯 IPv6 域名的解析。
+- 适当延长或限制应答的 TTL。
+
+这个配置文件使用了 [V2Ray 路由规则文件加强版](https://github.com/Loyalsoldier/v2ray-rules-dat) 的 IP 和域名资源。下载 `geoip.dat` 和 `geosite.dat` 文件到 mosdns 的目录后，该配置就可以复制后直接使用。
 
 ```yaml
 log:
@@ -91,7 +99,8 @@ plugin:
     args:
       entry:
         - mem_cache       # 启用缓存
-        - main_sequence   # 逻辑
+        - main_sequence   # 运行主执行序列
+        - modify_ttl      # 修改 ttl
       server:
         - protocol: udp
           addr: 127.0.0.1:53
@@ -125,6 +134,7 @@ plugin:
         - if:
             - query_is_non_local_domain  # 已知的非本地域名
           exec:
+            - _prefer_ipv4               # 优先 IPv4
             - forward_remote             # 用远程服务器
             - _end
 
@@ -136,11 +146,12 @@ plugin:
               exec:
                 - _drop_response
           secondary:
+            - _prefer_ipv4
             - forward_remote
           fast_fallback: 200  # 这里建议设置成 local 服务器正常延时的 2~5 倍。
                               # 这个延时保证了 local 延时偶尔变高时，其结果不会被 remote 抢答。
                               # 如果 local 超过这个延时还没响应，可以假设 local 出现了问题。
-                              # 这时用就采用 remote 的应答。
+                              # 这时用就采用 remote 的应答。单位: 毫秒。
           always_standby: true
 
   # 缓存
@@ -148,6 +159,13 @@ plugin:
     type: 'cache'
     args:
       size: 1024
+
+  # 修改应答 ttl
+  - tag: 'modify_ttl'
+    type: 'ttl'
+    args:
+      minimal_ttl: 300 
+      maximum_ttl: 3600
 
   # 转发请求至本地服务器的插件
   - tag: forward_local
