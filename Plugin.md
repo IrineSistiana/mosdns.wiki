@@ -5,14 +5,12 @@
   - [常用功能](#常用功能)
     - [cache 缓存](#cache-缓存)
     - [hosts 域名映射 IP](#hosts-域名映射-ip)
-    - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
-    - [_single_flight 抑制重复请求](#_single_flight-抑制重复请求)
+    - [_single_flight 去除重复请求](#_single_flight-去除重复请求)
     - [_prefer_ipv4/6 优先使用 ipv4/6](#_prefer_ipv46-优先使用-ipv46)
   - [修改请求或应答](#修改请求或应答)
     - [ecs 为请求附加 ECS](#ecs-为请求附加-ecs)
     - [_no_ecs 删除请求和应答中的 ECS](#_no_ecs-删除请求和应答中的-ecs)
     - [ttl 修改应答的生存时间](#ttl-修改应答的生存时间)
-    - [bufsize 修改请求的 EDNS0 的 UDP 负载大小](#bufsize-修改请求的-edns0-的-udp-负载大小)
     - [blackhole 丢弃应答或生成假应答](#blackhole-丢弃应答或生成假应答)
   - [转发请求](#转发请求)
     - [fast_forward](#fast_forward)
@@ -22,6 +20,9 @@
     - [ipset 写入应答 IP 到系统 ipset](#ipset-写入应答-ip-到系统-ipset)
     - [nftset 写入应答 IP 到系统 nftables](#nftset-写入应答-ip-到系统-nftables)
   - [其他](#其他)
+    - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
+    - [bufsize 修改请求的 EDNS0 的 UDP 负载大小](#bufsize-修改请求的-edns0-的-udp-负载大小)
+    - [padding 填充 DNS 报文至固定长度 (实验性)](#padding-填充-dns-报文至固定长度-实验性)
     - [sleep 延时执行](#sleep-延时执行)
 - [服务插件](#服务插件)
   - [server 启动 DNS/DoT/DoH 服务器](#server-启动-dnsdotdoh-服务器)
@@ -47,7 +48,7 @@ mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确*
 
 "执行序列"数组用来定义插件运行的顺序。不止一个插件可以定义"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
 
-插件运行的顺序其实分为 `从前到后`，`从后到前` 两个过程。大部分插件只在从前到后的过程中做事情，从后到前的过程中什么也不做。只用部分插件从后到前时会处理一下应答，比如 `cache`会缓存应答。
+插件运行的顺序其实分为 `从前到后`，`从后到前` 两个过程。大部分插件只在从前到后的过程中做事情，从后到前的过程中什么也不做。只用部分插件从后到前时会处理一下应答(比如 `cache` 会缓存应答)，这部分插件会有单独说明。
 
 格式说明:
 
@@ -148,7 +149,7 @@ args:
 
 ### cache 缓存
 
-缓存 DNS 应答的插件。
+缓存 DNS 应答的插件。`cache` 只缓存有且只有一个 Question 的请求。不支持其他不常见的请求形式和 EDNS0 扩展。
 
 运行流程:
 
@@ -184,7 +185,6 @@ args:
 Tips:
 
 - Redis 外部缓存适合 mosdns 经常需要重启的场景。mosdns 重启后不会丢失缓存。
-- 让服务器的缓存区分不同地区用户: 只需在 `cache` 前面运行 `ecs`。因为运行到 `cache` 时，不同地区的用户相同的域名请求的是不同的(带有不同的 ECS 地址)，缓存不会被相互覆盖。
 
 ### hosts 域名映射 IP
 
@@ -216,47 +216,13 @@ dns.google 8.8.8.8 2001:4860:4860::8888 ...
 dns.google 8.8.4.4
 ```
 
-### arbitrary 返回任意应答 (实验性)
-
-`arbitrary` 可以构建任意应答。如果请求成功匹配规则，则生成应答并跳过后续插件。如果不在，则继续执行后续插件。
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'arbitrary'
-args:
-  rr:   # resource record
-    - 'dns.google IN A ANSWER dns.google. IN A 8.8.8.8'
-    - 'dns.google IN AAAA ANSWER dns.google. IN AAAA 2001:4860:4860::8888'
-    - 'ext:./rr.txt'  # 以 `ext:` 开头，从外部文件导入。
-```
-
-格式示例:
-
-```txt
-# [qName]   [qClass]  [qType] [section] [RFC 1035 resource record ...]
-dns.google  IN        A       ANSWER    dns.google. IN A 8.8.8.8
-dns.google  IN        A       ANSWER    dns.google. IN A 8.8.4.4
-dns.google  IN        AAAA    ANSWER    dns.google. IN AAAA 2001:4860:4860::8888
-example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. username.example.com. ( 2020091025 7200 3600 1209600 3600 )
-```
-
-- `qName`: 域名匹配规则。如果匹配方式被省略，则默认是 `full` 完整匹配。
-  - 其他域名匹配方式详见 [域名匹配规则](#域名匹配规则)。
-- `qClass`, `qType`: 请求的类型。可以是字符，比如 `A`，`AAAA` 等，必须大写，理论上支持所有类型。如果遇到不支持，也可以换成对应数字。
-- `section`: 该资源记录在应答的位置。可以是 `ANSWER`, `NS`, `EXTRA`。
-- `RFC 1035 resource record`: RFC 1035 格式的资源记录 (resource record)。不支持换行，域名不支持缩写。具体格式可以参考 [Zone file](https://en.wikipedia.org/wiki/Zone_file) 或自行搜索。
-
-运行方式: 如果 `qName`,  `qClass`, `qType` 成功匹配请求，则将所有对应的 `RFC 1035 resource record` 的记录放在应答 `section` 部分。然后终止插件执行，返回应答。
-
-### _single_flight 抑制重复请求
+### _single_flight 去除重复请求
 
 `_single_flight` 是预初始化插件，可直接使用。如果同时有多个相同的请求经过 `_single_flight` 插件，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。
 
 注意事项:
 
-- `single_flight` 会抑制向上游发送重复请求。但并不是把下游的重复请求丢弃，因此对下游无影响。
+- `_single_flight` 会抑制向上游发送重复请求。但并不是把下游的重复请求丢弃，因此对下游无影响。
 - 如果上游连接可靠，下游存在大量多发。使用该插件能减少不必要的转发，减少负载。(比如部署在服务器上)
 - 如果上游连接不可靠，因为该插件会抑制所有重试连接，会使情况变得更糟。(比如本地宽带网络状况很糟)
 - 如果性能不存在问题，则没必要使用这个插件。该插件主要用于服务器。
@@ -309,19 +275,6 @@ type: 'ttl'
 args:
   minimal_ttl: 300  # 最小TTL。如果非零，小于这个数的应答的TTL会被修改成这个值。
   maximum_ttl: 3600 # 最大TTL。如果非零，大于这个数的应答的TTL会被修改成这个值。
-```
-
-### bufsize 修改请求的 EDNS0 的 UDP 负载大小
-
-如果上游使用了 UDP 协议，`bufsize` 可以防止 UDP 碎片。
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'bufsize'
-args:
-  size: 512 # 修改 EDNS0 UDP 负载大小。默认 512。最大 4096。
 ```
 
 ### blackhole 丢弃应答或生成假应答
@@ -544,6 +497,74 @@ nft add set inet <table_name> <set_name6> {type ipv6_addr\; timeout 7d3h8m45s \;
 
 ## 其他
 
+### arbitrary 返回任意应答 (实验性)
+
+`arbitrary` 可以构建任意应答。如果请求成功匹配规则，则生成应答并跳过后续插件。如果不在，则继续执行后续插件。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'arbitrary'
+args:
+  rr:   # resource record
+    - 'dns.google IN A ANSWER dns.google. IN A 8.8.8.8'
+    - 'dns.google IN AAAA ANSWER dns.google. IN AAAA 2001:4860:4860::8888'
+    - 'ext:./rr.txt'  # 以 `ext:` 开头，从外部文件导入。
+```
+
+格式示例:
+
+```txt
+# [qName]   [qClass]  [qType] [section] [RFC 1035 resource record ...]
+dns.google  IN        A       ANSWER    dns.google. IN A 8.8.8.8
+dns.google  IN        A       ANSWER    dns.google. IN A 8.8.4.4
+dns.google  IN        AAAA    ANSWER    dns.google. IN AAAA 2001:4860:4860::8888
+example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. username.example.com. ( 2020091025 7200 3600 1209600 3600 )
+```
+
+- `qName`: 域名匹配规则。如果匹配方式被省略，则默认是 `full` 完整匹配。
+  - 其他域名匹配方式详见 [域名匹配规则](#域名匹配规则)。
+- `qClass`, `qType`: 请求的类型。可以是字符，比如 `A`，`AAAA` 等，必须大写，理论上支持所有类型。如果遇到不支持，也可以换成对应数字。
+- `section`: 该资源记录在应答的位置。可以是 `ANSWER`, `NS`, `EXTRA`。
+- `RFC 1035 resource record`: RFC 1035 格式的资源记录 (resource record)。不支持换行，域名不支持缩写。具体格式可以参考 [Zone file](https://en.wikipedia.org/wiki/Zone_file) 或自行搜索。
+
+运行方式: 如果 `qName`,  `qClass`, `qType` 成功匹配请求，则将所有对应的 `RFC 1035 resource record` 的记录放在应答 `section` 部分。然后终止插件执行，返回应答。
+
+### bufsize 修改请求的 EDNS0 的 UDP 负载大小
+
+如果上游使用了 UDP 协议，`bufsize` 可以防止 UDP 碎片。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'bufsize'
+args:
+  size: 512 # 修改 EDNS0 UDP 负载大小。默认 512。最大 4096。
+```
+
+### padding 填充 DNS 报文至固定长度 (实验性)
+
+使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。据说能防止流量分析保护隐私。
+
+预定义插件:
+
+- 填充请求:
+  - `_pad_query`: 会填充请求至 128 bytes。建议紧挨在转发插件前面，中间不要有其他插件。因为如果请求前被其他插件修改，其长度会变。
+- 填充应答:
+  - `_enable_conditional_response_padding`: 启用有条件应答填充。如果客户端对请求进行了填充，则填充应答至 468 bytes。(目前 Google 的方案。)
+  - `_enable_response_padding`: 启用应答填充。只要客户端支持 EDNS0，则填充应答至 468 bytes。(目前 Cloudflare 的方案。)
+  - 因为填充应答属于收尾工作，这两个插件会在执行序列**从后到前**运行时填充应答，所以建议放在执行序列靠前位置(尽量最后生效)，避免其他插件在填充后修改了应答导致长度发送变化。
+
+补充:
+
+- 只有使用加密的 DNS 连接，填充才有意义。
+- 长度 128, 468 bytes 是 RFC 8467 的建议值。
+- “据说能防止流量分析保护隐私” 的来源: Google DoH 的隐私最佳实践 https://developers.google.com/speed/public-dns/docs/doh#privacy_best_practices
+
+</details>
+
 ### sleep 延时执行
 
 人为制造延时。调试时使用。
@@ -556,8 +577,6 @@ type: 'sleep'
 args:
   duration: 100  # 等待时间。单位: 毫秒。
 ```
-
-</details>
 
 # 服务插件
 

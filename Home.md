@@ -36,21 +36,22 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
     - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
   - 常用功能
     - `cache`: 可以缓存应答。
-      - 支持使用 Redis 作为外部缓存。重启程序不会丢缓存了。
+      - 支持使用 Redis 作为外部缓存。重启程序不会丢缓存。
       - 支持 lazy cache 机制，可以优化糟糕网络环境下的应答响应时间。
-    - `single_flight`: 可以去除重复请求。
+    - `_single_flight`: 可以去除(自动合并)重复请求。
     - `hosts`: 域名映射 IP。支持映射多 IP。域名支持正则匹配等多种匹配模式。
-    - `arbitrary`: 自定义构建并返回包含任意记录的应答。
     - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。
-      - 相比强行屏蔽所有 IPv6/4 请求的方法，`_prefer_ipv4/6` 不会影响纯 IPv6/4 域名的解析。
-    - `bufsize`: 可以修改请求的 EDNS0 的 UDP 负载大小。防止 UDP 碎片。
+      - 相比强行屏蔽所有 IPv6/4 请求的方法，`_prefer_ipv4/6` 不会影响纯 IPv6/4 域名。
     - `ecs`: 可以在请求上附加 ECS。ECS 可以自动使用客户的 IP 地址，也可以使用预设地址。支持自定义地址掩码长度。
-    - `_no_ecs`: 可以删除请求和应答中的 ECS。
     - `blackhole`: 可以丢弃应答。可以生成空应答。也可以生成包含特定 IP 应答(这个功能在其他软件可能叫做 `fake ip`)。常用于屏蔽 IPv6，广告域名等。
     - `ttl`: 修改应答的 TTL。
   - 动态路由
     - `ipset`: 将应答 IP 写入 ipset。
     - `nftset`: 将应答 IP 写入 nftables set。
+  - 其他
+    - `arbitrary`: 自定义应答。
+    - `bufsize`: 可以修改请求的 EDNS0 的 UDP 负载大小。防止 UDP 碎片。
+    - `padding`: 可以将 DNS 报文填充至固定长度，防止流量分析。
 
 如果自带插件无法满足需求，还可以添加自己编写的插件到 mosdns 内，只需实现相应 interface 即可。详见: [wiki/AddNewPlugin](https://github.com/IrineSistiana/mosdns/wiki/AddNewPlugin)
 
