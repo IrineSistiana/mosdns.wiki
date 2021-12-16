@@ -21,7 +21,7 @@
     - [nftset 写入应答 IP 到系统 nftables](#nftset-写入应答-ip-到系统-nftables)
   - [其他](#其他)
     - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
-    - [bufsize 修改请求的 EDNS0 的 UDP 负载大小](#bufsize-修改请求的-edns0-的-udp-负载大小)
+    - [bufsize 限制请求的 EDNS0 的 UDP 负载大小](#bufsize-限制请求的-edns0-的-udp-负载大小)
     - [padding 填充 DNS 报文至固定长度 (实验性)](#padding-填充-dns-报文至固定长度-实验性)
     - [sleep 延时执行](#sleep-延时执行)
 - [服务插件](#服务插件)
@@ -533,9 +533,7 @@ example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. 
 
 运行方式: 如果 `qName`,  `qClass`, `qType` 成功匹配请求，则将所有对应的 `RFC 1035 resource record` 的记录放在应答 `section` 部分。然后终止插件执行，返回应答。
 
-### bufsize 修改请求的 EDNS0 的 UDP 负载大小
-
-如果上游使用了 UDP 协议，`bufsize` 可以防止 UDP 碎片。
+### bufsize 限制请求的 EDNS0 的 UDP 负载大小
 
 初始化参数说明:
 
@@ -543,12 +541,12 @@ example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. 
 tag: ''
 type: 'bufsize'
 args:
-  size: 512 # 修改 EDNS0 UDP 负载大小。默认 512。最大 4096。
+  size: 512 # EDNS0 UDP 负载大小上限。默认 512。最大 4096。
 ```
 
 ### padding 填充 DNS 报文至固定长度 (实验性)
 
-使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。据说能防止流量分析保护隐私。
+使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。据说能防止流量分析保护隐私。填充 DNS 报文这种操作是有规范的(RFC 7830, 8467)。Google，Cloudflare 等都已支持。"实验性"只表示这个插件的功能目前不全。
 
 预定义插件:
 
