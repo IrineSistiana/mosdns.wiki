@@ -149,7 +149,7 @@ args:
 
 ### cache 缓存
 
-缓存 DNS 应答的插件。`cache` 只缓存有且只有一个 Question 的请求的应答。
+缓存 DNS 应答的插件。
 
 运行流程:
 
@@ -182,9 +182,11 @@ args:
   lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
 ```
 
-Tips:
+注意:
 
-- Redis 外部缓存适合 mosdns 经常需要重启的场景。mosdns 重启后不会丢失缓存。
+- `cache` 只缓存**有且只有一个 Question**的请求的应答。
+  - 仅适用于局域网。如果服务广域网，请使用专业软件做缓存，如 unbound。
+  - 不要在 `cache` 的前面运行会添加 EDNS0 Option 到请求的插件 (`padding`, `ecs`)，否则 `cache` 不缓存应答。
 
 ### hosts 域名映射 IP
 
