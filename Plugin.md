@@ -1,4 +1,5 @@
 - [写在最前](#写在最前)
+  - [配置文件中的插件](#配置文件中的插件)
   - [什么是执行序列](#什么是执行序列)
 - [可执行插件](#可执行插件)
   - [sequence 包装执行序列的插件](#sequence-包装执行序列的插件)
@@ -15,7 +16,7 @@
   - [转发请求](#转发请求)
     - [fast_forward](#fast_forward)
     - [forward](#forward)
-    - [我该用哪个转发插件](#我该用哪个转发插件)
+    - [不正经的性能测试](#不正经的性能测试)
   - [动态路由](#动态路由)
     - [ipset 写入应答 IP 到系统 ipset](#ipset-写入应答-ip-到系统-ipset)
     - [nftset 写入应答 IP 到系统 nftables](#nftset-写入应答-ip-到系统-nftables)
@@ -38,6 +39,8 @@
 
 # 写在最前
 
+## 配置文件中的插件
+
 mosdns 会按照配置文件中的设置将插件初始化。每个初始化的插件都是独立的，互不影响。所以同 `type` 的插件可以初始化任意多个，只要插件的 `tag` 不能重复就行。
 
 一些常用的插件配置已经被 mosdns 预先初始化好了，`tag` 以 `_` 开头以便区分。可以直接调用。
@@ -46,7 +49,7 @@ mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确*
 
 ## 什么是执行序列
 
-"执行序列"数组用来定义插件运行的顺序。不止一个插件可以定义"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
+"执行序列"数组用来定义插件运行(生效)的顺序。不止一个插件可以定义"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
 
 插件运行的顺序其实分为 `从前到后`，`从后到前` 两个过程。大部分插件只在从前到后的过程中做事情，从后到前的过程中什么也不做。小部分插件从后到前时会处理一下应答(比如 `cache` 会缓存应答)，这部分插件会有单独说明。
 
@@ -85,7 +88,7 @@ mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确*
     # ...           # 不限数量，可继续添加。
 ```
 
-`_end` 是一个特殊的预初始化插件，当运行到 `_end` 时，将不再执行**本条**执行序列的后续的插件。
+`_end` 是一个特殊的预初始化插件，当运行到 `_end` 时，将不再执行本条执行序列的后续的插件。
 
 <details><summary>高级操作: 并发</summary><br>
 
@@ -182,11 +185,7 @@ args:
   lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
 ```
 
-注意:
-
-- `cache` 只缓存**有且只有一个 Question**的请求的应答。
-  - 仅适用于局域网。如果服务广域网，请使用专业软件做缓存，如 unbound。
-  - 不要在 `cache` 的前面运行会添加 EDNS0 Option 到请求的插件 (`padding`, `ecs`)，否则 `cache` 不缓存应答。
+`cache` 只缓存有且只有一个 Question 的请求的应答。在 `cache` 的前面运行会添加 EDNS0 Option 到请求的插件(比如 `padding`, `ecs`)会导致 `cache` 不缓存应答。
 
 ### hosts 域名映射 IP
 
@@ -305,14 +304,9 @@ args:
 
 ## 转发请求
 
-以下两个插件都可以转发请求至上游服务器获取应答。均支持 UDP，TCP，DoT，DoH，但略有不同。
-
-- `forward` 功能更多，有 bootstrap，DoQ，最快 IP 等。
-- `fast_forward` 消耗资源少，支持 socks 代理。支持 TCP 连接复用等。
-
 ### fast_forward
 
-mosdns 自带模块。
+mosdns 自带模块。实现了 UDP socket 复用，TCP/DoT pipeline 连接复用。偏向性能。
 
 初始化参数说明:
 
@@ -323,11 +317,11 @@ args:
   # 上游服务器。至少要配置一个。可配置多个，会并发请求全部服务器。
   upstream:
     - addr: 'https://dns.google/dns-query'  # 必需。服务器地址。
-      dial_addr: '8.8.8.8:443'              # 为域名地址指定网络地址。格式 `host:port`。
+      dial_addr: '8.8.8.8:443'              # 为服务器域名地址指定实际网络地址。格式 `host:port`。
       socks5: ''         # socks5 服务器地址。格式 `host:port`。暂不支持用户名密码认证。不支持 UDP 协议。
       trusted: true      # 是否是可信服务器。
       idle_timeout: 30   # 连接复用空连接超时时间。单位: 秒。不同协议的默认值不同。DoH: 30。TCP/DoT: 0 (默认禁用连接复用)。
-      max_conns: 1       # 最大连接数。适用于 TCP，DoT，DoH 协议。默认: 1。一般不需要改。
+      max_conns: 1       # 连接复用最大连接数。适用于 TCP，DoT，DoH 协议。默认: 1。
       insecure_skip_verify: false    # 禁用 TLS 验证。适用于 DoT，DoH 协议。
     - addr: 'tcp://8.8.8.8'
       idle_timeout: 5
@@ -346,16 +340,20 @@ args:
 
 详细说明:
 
-- `dial_addr`: 如果服务器地址是域名，这个参数可以手动指定实际地址。格式 `ip:port`。
-- `idle_timeout` 连接复用空连接最长保持时间。单位: 秒。不同协议默认值不同。DoH: 30 (自动启用，自动协商)，TCP/DoT: 0 (无法自动协商，默认禁用，需手动启用连接复用)。
-  - 不是什么黑科技，是 RFC 7766 标准，没有兼容性问题。几乎所有知名公共服务器 (比如 Cloudflare，Google)都支持连接复用。
-  - DoH 默认启用，会自动协商。如果服务器支持复用就会复用。
-  - TCP/DoT 服务器无法自动协商。可以尝试先设置 `idle_timeout` 启用连接复用，然后用 `dig` 之类的测试工具观察第一次请求和后续请求的延时变化，判断服务器是否支持连接复用。
+- `dial_addr`: 服务器包含域名地址时，这个参数可以手动指定服务器的实际网络地址。格式 `ip:port`。
+  - 可以免去解析服务器地址带来的格外消耗。
+  - 当本机运行 mosdns 并且将 DNS 指向自己时，必须为域名地址指定实际地址，否则会出现解析死循环。
 - `trusted` 可信服务器。
   - 可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL，不会滥用 NXDOMAIN 之类的错误应答。和服务器有没有污染没有关系。
   - 第一个服务器默认是可信服务器且不可修改。其余默认不可信。
-- `max_conns` 最大连接数。
-  - 个人用户一般不需要改。服务器建议根据流量大小稍微调高 `max_conns` 至 5~10 或更高。参考值: 最大并发数的十分之一。
+- `idle_timeout` 连接复用空连接最长保持时间。单位: 秒。不同协议默认值不同。DoH: 30 ，TCP/DoT: 0 (默认禁用连接复用)。
+  - DoH 的连接复用由 HTTP 协议层实现。
+  - TCP/DoT 的连接复用不是什么黑科技，是 RFC 7766 标准，用来提高性能并降低延时 (Ref: [Google DoT 指南中的原话](https://developers.google.com/speed/public-dns/docs/dns-over-tls#standards_support)) ，几乎所有知名公共服务器都支持。由于 RFC 7766 的连接复用是建议并不是强制要求，服务器可以不支持。所以启用 TCP/DoT 连接复用前必须确定服务器是否支持，强行启用可能会出现请求错误。
+  - Tips: mosdns 自带一个小工具命令能检查 TCP/DoT 服务器是否支持连接复用和服务器的空连接保持时间。
+- `max_conns` 连接复用最大连接数。默认: 1。
+  - TCP/DoT/DoH 连接复用均采用 pipeline 的方式。一条连接内可以同时多个请求。`max_conns` 不会限制最大并发请求数。
+  - 个人用户一般不需要改。盲目调大 `max_conns` 可能影响连接复用的效率。
+  - 服务器建议根据平均并发请求数(平均每秒请求数/平均响应时间)调整。参考值: 平均并发数的十分之一 (平均一条连接内有十个请求)。
 
 ### forward
 
@@ -403,7 +401,7 @@ args:
 - DoQ: `quic://dns.adguard.com`
 - DNS stamp: `sdns://...` 详见 [dnscrypt.info](https://dnscrypt.info/stamps-specifications)
 
-<details><summary>Linux 上使用 DoQ 出现<code>failed to sufficiently increase receive buffer size</code>报错的解决办法</summary><br>
+<details><summary>Linux 上使用 DoQ 出现<code>failed to sufficiently increase receive buffer size</code> 报错的解决办法</summary><br>
 
 有sysctl的情况下，用 `sysctl -w net.core.rmem_max=2500000`。
 
@@ -411,19 +409,11 @@ args:
 
 </details>
 
-### 我该用哪个转发插件
+### 不正经的性能测试
 
-- 偏向性能: 建议 `fast_forward` 插件。
-- 偏向功能: 建议 `forward` 插件。
+以下是 mosdns 使用这两个插件和其他常见 DNS 转发器的不正经的性能测试，仅供参考。
 
-以下是这两个插件和其他常见 DNS 服务器的性能测试:
-
-环境:
-
-- CPU: **单核** i7-7700HQ @ 2.80Ghz (有 AES 硬件加速)。
-- 同机回环 io，没有延时。并发 32 个请求。
-- 所有软件都是最简配置，仅转发至一个上游。没有启用其他功能 (cache 等)。
-- 不正经的测试。仅供参考。
+环境: 单核 i7-7700HQ @ 2.80Ghz CPU，有 AES 硬件加速。同机回环 IO，没有延时。并发 32 个请求。所有软件都是最简配置，仅转发至一个上游。
 
 |     | `forward` | `fast_forward` | dnsproxy | smartdns | overture | dnsmasq |
 | --- | --------- | -------------- | -------- | -------- | -------- | ------- |
@@ -432,8 +422,7 @@ args:
 | DoT | 21000     | 25000          | 11000    | 56000+   | ?        | /       |
 | DoH | 14000     | 14000          | 6500     | 24000+   | ?        | /       |
 
-- ` / ` 意思不支持这个协议。`?` 未测试。单位: 每秒处理数 `op/s`。
-- smartdns 的性能爆表已超测试程序上限。
+说明: `/` 表示不支持这个协议。`?` 表示未测试。单位: 每秒处理数 `op/s`。`+` 表示 smartdns 的性能爆表已超测试程序上限。
 
 ## 动态路由
 
@@ -452,8 +441,8 @@ args:
 ```
 
 - 仅支持 Linux 系统，其他平台使用该插件不报错，但也不会有作用。
-- 插件添加新 IP 时**相当于**执行了 `ipset add <set_name> <IP>/<mask>` 命令。
-- 插件使用 netlink 直接与内核通信，不依靠 `/sbin/ipset` 命令。大流量时不会有性能问题。
+- 插件添加新 IP 时相当于执行了 `ipset add <set_name> <IP>/<mask>` 命令。
+- 插件使用 netlink 直接与内核通信，并不依靠 `/sbin/ipset` 命令。大流量时不会有性能问题。
 - 该插件不会创建 set。set 需要由用户提前创建。必须为 `hash:net` 类型。建议设置非零的 `timeout` 属性。实现自动清除长时间没有用到的地址。
 
 创建 ipset 表命令示例:
@@ -483,8 +472,8 @@ args:
 
 - 仅支持 Linux 系统，其他平台使用该插件不报错，但也不会有作用。
 - 参数结尾 `4/6` 对应存储 `ipv4/6` 使用的参数。
-- 插件添加新 IP 时**相当于**执行了 `nft add element <table_family> <table_name> <set_name> {<IP>/<mask>...}` 命令。
-- 插件使用 netlink 直接与内核通信，不依靠 `/sbin/nft` 命令。大流量时不会有性能问题。
+- 插件添加新 IP 时相当于执行了 `nft add element <table_family> <table_name> <set_name> {<IP>/<mask>...}` 命令。
+- 插件使用 netlink 直接与内核通信，并不依靠 `/sbin/nft` 命令。大流量时不会有性能问题。
 - 该插件不会创建对应的 set。set 需要由用户提前创建。
 - set 建议设置 `timeout` 来实现自动清除长时间没有用到的地址。
 - set 建议设置 `interval` flag。插件会自动识别这个 flag，然后会以 IP 段的方式存储 IP。
@@ -555,7 +544,7 @@ args:
 - 填充应答:
   - `_enable_conditional_response_padding`: 启用有条件应答填充。如果客户端对请求进行了填充，则填充应答至 468 bytes。(比如 Google DNS 目前是有条件填充)
   - `_enable_response_padding`: 启用应答填充。只要请求包含 EDNS0，则填充应答至 468 bytes。(比如 Cloudflare DNS 目前是这个填充方式)
-  - 因为填充应答属于收尾工作，这两个插件会在执行序列**从后到前**运行时填充应答，所以建议放在执行序列靠前位置(尽量最后生效)，避免其他插件在填充后修改了应答导致长度发送变化。
+  - 因为填充应答属于收尾工作，这两个插件会在执行序列从后到前运行时填充应答，所以建议放在执行序列靠前位置(尽量最后生效)，避免其他插件在填充后修改了应答导致长度发送变化。
 
 补充:
 
@@ -717,7 +706,7 @@ v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满
 性能:
 
 - `domain` 和 `full` 匹配使用 HashMap，O(1)。载入再多的域名匹配也几乎不消耗 CPU。
-- 即使是嵌入式设备，只要内存不是非常的小，也可以使用像 [oisd](https://oisd.nl/downloads)里的 `domains full` 这种百万数量级的广告域名屏蔽表。
+- 即使是嵌入式设备，只要内存不是非常的小，也可以使用像 [oisd](https://oisd.nl/downloads) 里的 `domains full` 这种百万数量级的广告域名屏蔽表。
 - `keyword` 和 `regexp` 是遍历匹配，O(n)。不建议导入太多。
 - 每载入 1w 域名约占用 1m 内存。
 

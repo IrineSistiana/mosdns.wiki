@@ -4,11 +4,11 @@
   - [功能概述](#功能概述)
   - [插件概述](#插件概述)
   - [如何配置](#如何配置)
-  - [安装](#安装)
-    - [Windows 一键脚本安装教程](#windows-一键脚本安装教程)
-    - [Openwrt init 脚本安装教程](#openwrt-init-脚本安装教程)
+  - [使用](#使用)
     - [命令行一键安装成系统服务(多平台通用)](#命令行一键安装成系统服务多平台通用)
     - [Docker](#docker)
+    - [Windows 一键脚本安装教程](#windows-一键脚本安装教程)
+    - [Openwrt init 脚本安装教程](#openwrt-init-脚本安装教程)
     - [其他](#其他)
   - [命令帮助](#命令帮助)
   - [其他项目](#其他项目)
@@ -22,10 +22,10 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 ## 插件概述
 
-以下是自带插件的功能。详细参数说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
+以下是自带插件的功能:
 
 - 服务器插件:
-  - `server`: 可以启动 DNS 服务器。支持常见的 UDP, TCP, DoT, DoH(RFC 8484) 协议。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
+  - `server`: 启动 DNS 服务器。支持常见的 UDP, TCP, DoT, DoH(RFC 8484) 协议。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
 - 匹配器插件:
   - `query_matcher`: 可以匹配请求的来源 IP，域名，QTYPE 和 QCLASS。
   - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
@@ -38,11 +38,11 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
     - `cache`: 可以缓存应答。
       - 支持使用 Redis 作为外部缓存。重启程序不会丢缓存。
       - 支持 lazy cache 机制，可以优化糟糕网络环境下的应答响应时间。
-    - `_single_flight`: 可以去除(自动合并)重复请求。
-    - `hosts`: 域名映射 IP。支持映射多 IP。域名支持正则匹配等多种匹配模式。
+    - `_single_flight`: 可以去除(自动合并)下游的重复请求。
     - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。
       - 相比强行屏蔽所有 IPv6/4 请求的方法，`_prefer_ipv4/6` 不会影响纯 IPv6/4 域名。
     - `ecs`: 可以在请求上附加 ECS。ECS 可以自动使用客户的 IP 地址，也可以使用预设地址。支持自定义地址掩码长度。
+    - `hosts`: 域名映射 IP。支持映射多 IP。域名支持正则匹配等多种匹配模式。
     - `blackhole`: 可以丢弃应答。可以生成空应答。也可以生成包含特定 IP 应答(这个功能在其他软件可能叫做 `fake ip`)。常用于屏蔽 IPv6，广告域名等。
     - `ttl`: 修改应答的 TTL。
   - 动态路由
@@ -53,13 +53,23 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
     - `bufsize`: 可以修改请求的 EDNS0 的 UDP 负载大小。防止 UDP 碎片。
     - `padding`: 可以将 DNS 报文填充至固定长度，防止流量分析。
 
+详细插件说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
+
 如果自带插件无法满足需求，还可以添加自己编写的插件到 mosdns 内，只需实现相应 interface 即可。详见: [wiki/AddNewPlugin](https://github.com/IrineSistiana/mosdns/wiki/AddNewPlugin)
 
 ## 如何配置
 
 配置说明和示例，详见: [wiki/Configuration](https://github.com/IrineSistiana/mosdns/wiki/Configuration)
 
-## 安装
+## 使用
+
+### 命令行一键安装成系统服务(多平台通用)
+
+在 `Windows XP+, Linux/(systemd | Upstart | SysV), and OSX/Launchd` 平台。可以使用 `mosdns -s install -c config.yaml` 命令一键将 mosdns 安装至系统服务。`-s` 用法详见下文[命令帮助](#命令帮助)。
+
+### Docker
+
+Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `linux/arm/v7`, `linux/arm64` 的镜像。基于 `alpine:latest`，镜像大小约 8M。详见: [Docker hub](https://hub.docker.com/r/irinesistiana/mosdns)。
 
 ### Windows 一键脚本安装教程
 
@@ -90,14 +100,6 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
    1. 进入 Openwrt Luci 网页控制台，找到 dnsmasq 的设置页：`Network` -> `DHCP and DNS`
    2. 在 `General Settings` 栏，找到 `DNS forwardings` 选项，填入 `127.0.0.1#5353`。
    3. 在 `Resolv and Hosts Files` 栏，勾选 `Ignore resolve file`。不让 dnsmasq 使用来自运营商通告的 DNS 服务器。
-
-### 命令行一键安装成系统服务(多平台通用)
-
-在 `Windows XP+, Linux/(systemd | Upstart | SysV), and OSX/Launchd` 平台。可以使用 `mosdns -s install -c config.yaml` 命令一键将 mosdns 安装至系统服务。`-s` 用法详见下文[命令帮助](#命令帮助)。
-
-### Docker
-
-Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `linux/arm/v7`, `linux/arm64` 的镜像。基于 `alpine:latest`，镜像大小约 8M。详见: [Docker hub](https://hub.docker.com/r/irinesistiana/mosdns)。
 
 ### 其他
 
@@ -134,12 +136,6 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
   - 如果不指明类别，则所有类别都会被转换。
   - e.g. `-conv-v2ray-domain-dat ./geosite.dat:cn`
   - e.g. `-conv-v2ray-ip-dat ./geoip.dat`
-- 匹配器性能测试(仅供娱乐): `-bench-domain/ip-matcher string`
-  - 可以是文本文件或 v2ray 资源文件。
-  - e.g. `-bench-domain-matcher ./geosite.dat:cn`
-  - e.g. `-bench-ip-matcher ./ip.list`
-- 生成一个配置文件模板至该路径: `-gen string`
-  - e.g. `-gen ./config-template.yaml`
 
 ## 其他项目
 
