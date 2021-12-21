@@ -306,7 +306,7 @@ args:
 
 ### fast_forward
 
-mosdns 自带模块。实现了 UDP socket 复用，TCP/DoT pipeline 连接复用。偏向性能。
+mosdns 自带模块。偏向性能。所有协议均支持性能和效率更高的支持乱序应答的 pipeline 连接复用。
 
 初始化参数说明:
 
@@ -316,48 +316,49 @@ type: 'fast_forward'
 args:
   # 上游服务器。至少要配置一个。可配置多个，会并发请求全部服务器。
   upstream:
-    - addr: 'https://dns.google/dns-query'  # 必需。服务器地址。
-      dial_addr: '8.8.8.8:443'              # 为服务器域名地址指定实际网络地址。格式 `host:port`。
-      socks5: ''         # socks5 服务器地址。格式 `host:port`。暂不支持用户名密码认证。不支持 UDP 协议。
-      trusted: true      # 是否是可信服务器。
-      idle_timeout: 30   # 连接复用空连接超时时间。单位: 秒。不同协议的默认值不同。DoH: 30。TCP/DoT: 0 (默认禁用连接复用)。
-      max_conns: 1       # 连接复用最大连接数。适用于 TCP，DoT，DoH 协议。默认: 1。
-      insecure_skip_verify: false    # 禁用 TLS 验证。适用于 DoT，DoH 协议。
+    - addr: 'https://dns.google/dns-query'
+      dial_addr: '8.8.8.8:443'
+      socks5: '127.0.0.1:1080'
+      trusted: true
+      idle_timeout: 30
+      max_conns: 1
+      insecure_skip_verify: false
     - addr: 'tcp://8.8.8.8'
       idle_timeout: 5
       trusted: true
 
-  timeout: 5          # 请求超时时间。单位: 秒。默认 5。
-  ca: [ ]             # 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。为空默认使用系统证书池。
+  timeout: 5
+  ca: [ ]
 ```
 
-`addr` 服务器地址格式示例:
-
-- UDP: `8.8.8.8`, `208.67.222.222:443`
-- TCP: `tcp://8.8.8.8`
-- DoT: `tls://dns.google`
-- DoH: `https://dns.google/dns-query`
-
-详细说明:
-
-- `dial_addr`: 服务器包含域名地址时，这个参数可以手动指定服务器的实际网络地址。格式 `ip:port`。
-  - 可以免去解析服务器地址带来的格外消耗。
-  - 当本机运行 mosdns 并且将 DNS 指向自己时，必须为域名地址指定实际地址，否则会出现解析死循环。
-- `trusted` 可信服务器。
+- `addr` 必需。服务器地址。支持四种协议。省略 scheme 默认为 UDP 协议。省略端口号会使用默认值。格式示例:
+  - UDP: `8.8.8.8`, `208.67.222.222:443`
+  - TCP: `tcp://8.8.8.8`
+  - DoT: `tls://dns.google`
+  - DoH: `https://dns.google/dns-query`
+- `dial_addr`: 手动指定服务器的实际地址，格式 `host:port`，端口号不可省略。会使用这个地址建立连接而不是 `addr` 中的地址。
+  - 如果服务器地址包含域名
+    - 建议设定该参数来指定其 IP 地址，可以免去每次连接服务器还要解析服务器地址带来的格外消耗。
+    - 当本机运行 mosdns 并且将 DNS 指向自己时，必须为域名地址指定 IP 地址，否则会出现解析死循环。
+  - 可以用来配合端口转发。
+- `socks5`: socks5 服务器地址。格式 `host:port`。暂不支持用户名密码认证。不支持 UDP 协议。
+  - 当本机运行 mosdns 并且将 DNS 指向自己时，必须使用 IP 地址，否则会出现解析死循环。
+- `trusted`: 是否是可信服务器。
   - 可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL，不会滥用 NXDOMAIN 之类的错误应答。和服务器有没有污染没有关系。
   - 第一个服务器默认是可信服务器且不可修改。其余默认不可信。
-- `idle_timeout` 连接复用空连接最长保持时间。单位: 秒。不同协议默认值不同。DoH: 30 ，TCP/DoT: 0 (默认禁用连接复用)。
+- `idle_timeout` 连接复用空连接最长保持时间。单位: 秒。非零值会启用连接复用。默认 DoH: 30 ，TCP/DoT: 0 (默认禁用连接复用)。
   - DoH 的连接复用由 HTTP 协议层实现。
-  - TCP/DoT 的连接复用不是什么黑科技，是 RFC 7766 标准，用来提高性能并降低延时 (Ref: [Google DoT 指南中的原话](https://developers.google.com/speed/public-dns/docs/dns-over-tls#standards_support)) ，几乎所有知名公共服务器都支持。由于 RFC 7766 的连接复用是建议并不是强制要求，服务器可以不支持。所以启用 TCP/DoT 连接复用前必须确定服务器是否支持，强行启用可能会出现请求错误。
-  - Tips: mosdns 自带一个小工具命令能检查 TCP/DoT 服务器是否支持连接复用和服务器的空连接保持时间。
+  - TCP/DoT 的连接复用不是什么黑科技，是 RFC 7766 标准，几乎所有知名公共服务器都支持。由于 RFC 7766 的连接复用是建议并不是强制要求，服务器可以不支持。所以对于 TCP/DoT 默认禁用连接复用。启用 TCP/DoT 连接复用前必须确定服务器是否支持，强行启用可能会出现请求错误。Tips: mosdns 自带一个小工具命令能检查 TCP/DoT 服务器是否支持连接复用和服务器的空连接保持时间。
 - `max_conns` 连接复用最大连接数。默认: 1。
-  - TCP/DoT/DoH 连接复用均采用 pipeline 的方式。一条连接内可以同时多个请求。`max_conns` 不会限制最大并发请求数。
   - 个人用户一般不需要改。盲目调大 `max_conns` 可能影响连接复用的效率。
-  - 服务器建议根据平均并发请求数(平均每秒请求数/平均响应时间)调整。参考值: 平均并发数的十分之一 (平均一条连接内有十个请求)。
+  - 服务器建议根据平均并发请求数(平均每秒请求数x平均响应时间)调整。比如平均并发数的十分之一 (平均一条连接内有十个请求)。
+- `insecure_skip_verify`: 禁用 TLS 验证。
+- `timeout`: 请求超时时间。单位: 秒。默认 5。
+- `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
 ### forward
 
-使用了 AdguardHome 的请求模块 [AdguardTeam/dnsproxy/upstream](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。可使用部分 AdguardHome 的功能: bootstrap 和 fastest_ip (IP 测速)。
+使用了 AdguardHome 的请求模块 [AdguardTeam/dnsproxy/upstream](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。支持 AdguardHome 的 bootstrap 和 fastest_ip (测试所有解析到的 IP 的延时，然后仅返回延时最低的)。
 
 初始化参数说明:
 
@@ -577,9 +578,9 @@ args:
 tag: ''
 type: 'server'
 args:
-  
+
   # 执行序列。收到的请求将会运行这个序列。运行结束后，送应答回客户端。
-  entry:                                  
+  entry:
     - 'cache'
     - 'sequence'
     - ...

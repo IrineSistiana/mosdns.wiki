@@ -164,7 +164,7 @@ plugin:
   - tag: 'modify_ttl'
     type: 'ttl'
     args:
-      minimal_ttl: 300 
+      minimal_ttl: 300
       maximum_ttl: 3600
 
   # 转发请求至本地服务器的插件

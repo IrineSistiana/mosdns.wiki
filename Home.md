@@ -25,18 +25,18 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 以下是自带插件的功能:
 
 - 服务器插件:
-  - `server`: 启动 DNS 服务器。支持常见的 UDP, TCP, DoT, DoH(RFC 8484) 协议。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
+  - `server`: 启动 DNS 服务器。支持常见的 UDP/TCP/DoT/DoH 协议。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
 - 匹配器插件:
   - `query_matcher`: 可以匹配请求的来源 IP，域名，QTYPE 和 QCLASS。
   - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
 - 可执行插件:
   - 转发请求至上游服务器
-    - 有两个插件，均支持 UDP，TCP，DoT，DoH 协议。
+    - 有两个插件，均支持 UDP/TCP/DoT/DoH 协议。
     - `forward`: 还支持 bootstrap，IP 测速，最新的 DoQ 协议。
-    - `fast_forward`: 还支持 Socks5 代理。支持自定义 CA。
+    - `fast_forward`: 还支持 Socks5 代理。
   - 常用功能
     - `cache`: 可以缓存应答。
-      - 支持使用 Redis 作为外部缓存。重启程序不会丢缓存。
+      - 支持使用 Redis 作为外部缓存。可以实现重启程序不会丢缓存。
       - 支持 lazy cache 机制，可以优化糟糕网络环境下的应答响应时间。
     - `_single_flight`: 可以去除(自动合并)下游的重复请求。
     - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。
