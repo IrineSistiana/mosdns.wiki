@@ -185,7 +185,9 @@ args:
   lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
 ```
 
-`cache` 只缓存有且只有一个 Question 的请求的应答。在 `cache` 的前面运行会添加 EDNS0 Option 到请求的插件(比如 `padding`, `ecs`)会导致 `cache` 不缓存应答。因为缓存的 key 在运行 `cache` 从前到后运行时生成，在 `cache` 后修改应答不会影响缓存的 key，原请求依旧能成功匹配。
+`cache` 只缓存有且只有一个 Question 的请求的应答。
+
+在 `cache` 的前面运行会添加 EDNS0 Option 到请求的插件(比如 `padding`, `ecs`)会导致 `cache` 不缓存应答。尽量将它们放在 `cache` 后。
 
 BTW: `dig` 默认请求会带很多 EDNS0 Option。测试缓存时务必用 `dig +noedns`。
 
