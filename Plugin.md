@@ -338,7 +338,8 @@ args:
   - TCP: `tcp://8.8.8.8`
   - DoT: `tls://dns.google`
   - DoH: `https://dns.google/dns-query`
-- `dial_addr`: 手动指定服务器的实际地址，格式 `host:port`，端口号不可省略。会使用这个地址建立连接而不是 `addr` 中的地址。
+- `dial_addr`: 手动指定服务器的实际网络地址，格式 `host:port`，端口号不可省略。会和此地址建立连接而不是 `addr` 中指示的网络地址。
+  - 比如: `addr: 'tls://dns.google'`，`dial_addr: '127.0.0.1:853'`，会和 `127.0.0.1:853` 建立连接，但仍采用 `dns.google` 作为 SNI。
   - 如果服务器地址包含域名
     - 建议设定该参数来指定其 IP 地址，可以免去每次连接服务器还要解析服务器地址带来的格外消耗。
     - 当本机运行 mosdns 并且将 DNS 指向自己时，必须为域名地址指定 IP 地址，否则会出现解析死循环。
