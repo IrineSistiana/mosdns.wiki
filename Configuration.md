@@ -91,17 +91,17 @@ log:
 
 plugin:
 
-  ################# 服务插件 ################
+  ################# 服务器插件 ################
 
   # 启动服务器的插件
   - tag: main_server
     type: server
     args:
-      entry:
-        - mem_cache       # 启用缓存
+      entry:  # 这个服务器插件收到请求后会
         - main_sequence   # 运行主执行序列
-        - modify_ttl      # 修改 ttl
-      server:
+        - modify_ttl      # 修改应答的 ttl
+
+      server:   # 启动以下服务器
         - protocol: udp
           addr: 127.0.0.1:53
         - protocol: tcp
@@ -122,27 +122,29 @@ plugin:
             - query_is_ad_domain    # 已知的广告域名
           exec:
             - _block_with_nxdomain  # 生成 NXDOMAIN 应答
-            - _end
+            - _return               # 返回。不再执行后续插件。
+
+        - mem_cache      # 运行缓存插件。放在这里就可以避免缓存到无用的广告域名。
 
         - if:
             - query_is_local_domain   # 已知的本地域名
             - '!_query_is_common'     # 和不常见的请求类型
           exec:
             - forward_local           # 用本地服务器
-            - _end
+            - _return
 
         - if:
             - query_is_non_local_domain  # 已知的非本地域名
           exec:
             - _prefer_ipv4               # 优先 IPv4
             - forward_remote             # 用远程服务器
-            - _end
+            - _return
 
         # 剩下的未知域名用 IP 分流。详细分流原理请参考 `fallback` 的工作流程。
         - primary:
-            - forward_local
+            - forward_local     # 本地服务器为主。
             - if:
-                - '!response_has_local_ip'
+                - '!response_has_local_ip'  # 过滤掉非本地的 IP。
               exec:
                 - _drop_response
           secondary:

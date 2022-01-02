@@ -1,5 +1,9 @@
 # mosdns
 
+版本: v3.0.0-beta.1
+
+[历史版本](https://github.com/IrineSistiana/mosdns/wiki/Home/_history)
+
 - [mosdns](#mosdns)
   - [功能概述](#功能概述)
   - [插件概述](#插件概述)

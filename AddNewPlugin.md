@@ -13,7 +13,6 @@
 
 - 可执行插件: 实现 `ExecutablePlugin` 接口。
 - 匹配器插件: 实现 `MatcherPlugin` 接口。
-- 服务类插件(如服务器等需要在后台运行的插件): 实现 `ServicePlugin` 接口。
 
 ## 2. 注册插件
 

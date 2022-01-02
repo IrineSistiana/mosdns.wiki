@@ -49,9 +49,9 @@ mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确*
 
 ## 什么是执行序列
 
-"执行序列"数组用来定义插件运行(生效)的顺序。不止一个插件可以定义"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
+"执行序列"数组用来定义插件运行的顺序。不止一个插件可以定义"执行序列"，因此将这部分单独写在这里。本 wiki 中除非特别说明，否则所有需要填"执行序列"的参数都是指这种数组。
 
-插件运行的顺序其实分为 `从前到后`，`从后到前` 两个过程。大部分插件只在从前到后的过程中做事情，从后到前的过程中什么也不做。小部分插件从后到前时会处理一下应答(比如 `cache` 会缓存应答)，这部分插件会有单独说明。
+`_return` 是一个特殊的预初始化插件，当运行到 `_return` 时，将不再执行**当前**执行序列的后续的插件。
 
 格式说明:
 
@@ -71,15 +71,15 @@ mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确*
   if_and: # `与`条件。所有匹配器为真才为真。
     - 'query_matcher'
     - '!query_matcher'
-  exec:  # 条件为真后，运行的分支执行序列。
+  exec:  # 条件为真后，使用的分支执行序列。
     - 'forward'
     - 'ttl'
-  else_exec: # 否则执行的分支执行序列
+  else_exec: # 否则
     - 'forward'
     - 'ttl'
 
 # 可以是 load_balance。
-# 轮换执行其内部的序列。
+# 轮换使用其内部的序列。
 - load_balance:
     - - 'ecs_1'     # 分支执行序列 #1。
       - 'forward_1'
@@ -87,8 +87,6 @@ mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确*
       - 'forward_2'
     # ...           # 不限数量，可继续添加。
 ```
-
-`_end` 是一个特殊的预初始化插件，当运行到 `_end` 时，将不再执行本条执行序列的后续的插件。
 
 <details><summary>高级操作: 并发</summary><br>
 
@@ -116,7 +114,7 @@ mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确*
   always_standby: true # 快速 fallback secondary 始终待命。可省略。
 ```
 
-`fallback`，`parallel` 内部的序列是独立的，在序列内对请求或应答的修改，不会影响其他并行的序列。同样 `_end`，`cache` 等能提前终止序列运行的插件，也只会终止自身序列，不会对其他序列产生影响。
+`fallback`，`parallel` 内的序列是**独立的**，在序列内对请求或应答的修改，不会影响其他并行的序列。同样 `_return`，`cache` 等能提前终止序列运行的插件，也只会终止自身序列，不会对其他序列产生影响。
 
 fallback 两种触发方式:
 
@@ -154,10 +152,7 @@ args:
 
 缓存 DNS 应答的插件。
 
-运行流程:
-
-- 从前到后: 如果缓存命中，则返回应答并跳过后续插件。如果没有命中，则继续执行后续插件。
-- 从后到前: 缓存应答。
+如果缓存命中，则返回应答并跳过后续插件。如果没有命中，则继续执行后续插件，然后缓存应答。
 
 以下预初始化的插件 `tag` 可直接使用:
 
@@ -181,13 +176,15 @@ args:
   # 所有应答都会在缓存中存留 lazy_cache_ttl 秒。
   # 如果命中过期的应答，则会立即返回 TTL 为 lazy_cache_reply_ttl 的应答，然后后台去更新该应答。
   lazy_cache_ttl: 0        # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
-                                  # RFC 8767 的建议值 86400（1天）~ 259200（3天）
+                           # RFC 8767 的建议值 86400（1天）~ 259200（3天）
   lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
+
+  cache_everything: false  # 启用后可强制缓存所有请求的应答(即使有些应答没有任何被缓存的价值)。
 ```
 
-`cache` 只缓存有且只有一个 Question 的请求的应答。
+`cache` 默认只缓存有且只有一个 Question 的请求的应答。因为这种请求是最常见的请求而且最具缓存的价值。
 
-在 `cache` 的前面运行会添加 EDNS0 Option 到请求的插件(比如 `padding`, `ecs`)会导致 `cache` 不缓存应答。尽量将它们放在 `cache` 后。
+`cache_everything` 选择建议仅用于解决套娃 dns 程序时因前置程序修改了请求 (比如插入了 ECS) 导致 mosdns 缓存不生效的问题。
 
 ### hosts 域名映射 IP
 
@@ -207,8 +204,7 @@ args:
 格式:
 
 - 域名规则在前，IP 在后。支持一行多个 IP，支持 IPv6。支持多行合并。
-- 如果域名匹配方式被省略，则默认是 `full` 完整匹配。
-- 其他域名匹配方式详见: [这里](#域名匹配规则)
+- 如果域名匹配规则的方式被省略，则默认是 `full` 完整匹配。域名匹配规则详见 [这里](#域名匹配规则)。
 
 格式示例:
 
@@ -237,7 +233,7 @@ dns.google 8.8.4.4
 
 `_prefer_ipv4` 可以让下游优先使用双栈域名的 IPv4 地址。只会在域名存在 A 地址的前提下屏蔽 AAAA 请求。相比强行屏蔽所有 AAAA 请求，不会影响纯 IPv6 域名的解析。
 
-`_prefer_ipv4` 处理 AAAA 请求时会格外产生一个 A 请求(该请求也会继续执行后续序列)。如果成功获得域名的 A 记录，则原 AAAA 请求会被用空应答屏蔽。因此理论上会使上游流量增加 50%。(支持双栈的客户端会同时发送 A 和 AAAA 两个请求，但插件在处理 AAAA 时会格外产生一个 A 请求，共三个请求被发送至上游)。
+`_prefer_ipv4` 处理 AAAA 请求时会格外产生一个 A 请求(该请求也会和原请求一并继续执行后续序列)。如果成功获得域名的 A 记录，则原 AAAA 请求会被用空应答屏蔽。
 
 ## 修改请求或应答
 
@@ -261,12 +257,7 @@ args:
 
 ### _no_ecs 删除请求和应答中的 ECS
 
-`_no_ecs` 是预初始化插件的 tag，可直接使用。
-
-运行流程:
-
-- 从前到后: 删除请求的 ECS。
-- 从后到前: 删除应答的 ECS。
+`_no_ecs` 是预初始化插件的 tag，可直接使用。会删除请求和应答中的 ECS。
 
 ### ttl 修改应答的生存时间
 
@@ -302,13 +293,22 @@ args:
   ipv6: '::1'       # 如果请求类型是 AAAA，则生成 IP 为该地址的应答。
 ```
 
-- `ipv4` 和 `ipv6` 的优先级高于 `rcode`。也就是说，如果都配置了， A/AAAA 会请求生成 IP 应答，其余类型会生成状态为 RCODE 的应答。
+- `ipv4` 和 `ipv6` 的优先级高于 `rcode`。如果都配置了， A/AAAA 会请求生成 IP 应答，其余类型会生成状态为 RCODE 的应答。
 
 ## 转发请求
 
 ### fast_forward
 
-mosdns 自带模块。TCP/DoT 支持 RFC 7766 的 pipeline 连接复用。`fast` 意思是该插件偏向性能。
+mosdns 自带模块。`fast` 意思是该插件针对大流量场景做了性能优化。
+
+<details><summary>优化项</summary><br>
+
+相比于同类软件 coredns/forward 插件，dnsproxy，mosdns/forward 插件。`fast_forward` 的主要优化了
+
+- UDP 支持套接字重用。流量再大也只用一个套接字。
+- TCP/DoT 支持 RFC 7766 的 pipeline 连接复用，一条连接内可同时有多个请求。相比一条连接内只能有一个请求的"连接重用"方案，pipeline 连接复用的效率和性能都更高并且可以控制最大连接数。(需要服务器支持 RFC 7766)
+
+</details>
 
 初始化参数说明:
 
@@ -338,8 +338,7 @@ args:
   - TCP: `tcp://8.8.8.8`
   - DoT: `tls://dns.google`
   - DoH: `https://dns.google/dns-query`
-- `dial_addr`: 手动指定服务器的实际网络地址，格式 `host:port`，端口号不可省略。会和此地址建立连接而不是 `addr` 中指示的网络地址。
-  - 比如: `addr: 'tls://dns.google'`，`dial_addr: '127.0.0.1:853'`，会和 `127.0.0.1:853` 建立连接，但仍采用 `dns.google` 作为 SNI。
+- `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用默认值。IP 层会使用此地址建立连接而不是从 `addr` 中得到的地址。
   - 如果服务器地址包含域名
     - 建议设定该参数来指定其 IP 地址，可以免去每次连接服务器还要解析服务器地址带来的格外消耗。
     - 当本机运行 mosdns 并且将 DNS 指向自己时，必须为域名地址指定 IP 地址，否则会出现解析死循环。
@@ -358,15 +357,6 @@ args:
 - `insecure_skip_verify`: 禁用 TLS 验证。
 - `timeout`: 请求超时时间。单位: 秒。默认 5。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
-
-<details><summary>TCP/DoT 的 pipeline 连接复用和连接"重"用 (e.g. coredns，dnsproxy，forward 插件) 的区别</summary><br>
-
-- 连接复用: 每条连接可同时处理多个请求。可以限定最大连接数。
-- 连接"重"用: 每条连接内只能同时处理一个请求。连接数 = 并发请求数。
-
-连接复用的连接利用率更高，负载更稳定。比如当并发请求数从 100 突增到 200 时。连接"重"用没有连接可以重用，需要为新增的请求建立 100 个新连接。建立连接需要时间，这增加了请求的响应时间。以向 TCP 连接发送一个 DNS 数据包为基准，新建一个 TCP 连接需要消耗其 20 倍的 CPU，新建一个 TLS 连接需要消耗其 500 倍的 CPU。所以连接"重"用的负载会因流量变大 1 倍而增加 20 到 500 倍。而连接复用只需将新增的请求分发到已有连接内。不会增加请求的响应时间，负载也只会增加 1 倍。
-
-</details>
 
 ### forward
 
@@ -503,7 +493,7 @@ nft add set inet <table_name> <set_name6> {type ipv6_addr\; timeout 7d3h8m45s \;
 
 ### arbitrary 返回任意应答 (实验性)
 
-`arbitrary` 可以构建任意应答。如果请求成功匹配规则，则生成应答并跳过后续插件。如果不在，则继续执行后续插件。
+`arbitrary` 可以构建任意应答。如果请求成功匹配规则，则生成应答并跳过后续插件。否则继续执行后续插件。
 
 初始化参数说明:
 
@@ -520,20 +510,19 @@ args:
 格式示例:
 
 ```txt
-# [qName]   [qClass]  [qType] [section] [RFC 1035 resource record ...]
-dns.google  IN        A       ANSWER    dns.google. IN A 8.8.8.8
-dns.google  IN        A       ANSWER    dns.google. IN A 8.8.4.4
-dns.google  IN        AAAA    ANSWER    dns.google. IN AAAA 2001:4860:4860::8888
-example.com IN        A       NA        example.com.  IN  SOA   ns.example.com. username.example.com. ( 2020091025 7200 3600 1209600 3600 )
+# [域名匹配规则]   [qClass]  [qType] [section] [RFC 1035 resource record ...]
+dns.google        IN        A       ANSWER    dns.google. IN A 8.8.8.8
+dns.google        IN        A       ANSWER    dns.google. IN A 8.8.4.4
+dns.google        IN        AAAA    ANSWER    dns.google. IN AAAA 2001:4860:4860::8888
+example.com       IN        A       NA        example.com.  IN  SOA   ns.example.com. username.example.com. ( 2020091025 7200 3600 1209600 3600 )
 ```
 
-- `qName`: 域名匹配规则。如果匹配方式被省略，则默认是 `full` 完整匹配。
-  - 其他域名匹配方式详见 [域名匹配规则](#域名匹配规则)。
+- `域名匹配规则`: 如果匹配方式被省略，则默认是 `full` 完整匹配。域名匹配方式详见 [域名匹配规则](#域名匹配规则)。
 - `qClass`, `qType`: 请求的类型。可以是字符，比如 `A`，`AAAA` 等，必须大写，理论上支持所有类型。如果遇到不支持，也可以换成对应数字。
 - `section`: 该资源记录在应答的位置。可以是 `ANSWER`, `NS`, `EXTRA`。
 - `RFC 1035 resource record`: RFC 1035 格式的资源记录 (resource record)。不支持换行，域名不支持缩写。具体格式可以参考 [Zone file](https://en.wikipedia.org/wiki/Zone_file) 或自行搜索。
 
-运行方式: 如果 `qName`,  `qClass`, `qType` 成功匹配请求，则将所有对应的 `RFC 1035 resource record` 的记录放在应答 `section` 部分。然后终止插件执行，返回应答。
+运行方式: 如果 `域名匹配规则`,  `qClass`, `qType` 成功匹配请求，则将所有对应的 `RFC 1035 resource record` 的记录放在应答 `section` 部分。然后终止插件执行，返回应答。
 
 ### bufsize 限制请求的 EDNS0 的 UDP 负载大小
 
@@ -557,7 +546,7 @@ args:
 - 填充应答:
   - `_enable_conditional_response_padding`: 启用有条件应答填充。如果客户端对请求进行了填充，则填充应答至 468 bytes。(比如 Google DNS 目前是有条件填充)
   - `_enable_response_padding`: 启用应答填充。只要请求包含 EDNS0，则填充应答至 468 bytes。(比如 Cloudflare DNS 目前是这个填充方式)
-  - 因为填充应答属于收尾工作，这两个插件会在执行序列从后到前运行时填充应答，所以建议放在执行序列靠前位置(尽量最后生效)，避免其他插件在填充后修改了应答导致长度发送变化。
+  - 为避免其他插件在填充后修改了应答导致长度发送变化，尽量放在执行序列最靠前位置。
 
 补充:
 
@@ -595,10 +584,10 @@ args:
     - 'sequence'
     - ...
   max_concurrent_queries: 0  # 插件最大并发处理请求数。默认 0 代表无限制。
+  timeout: 5                 # 请求处理超时时间。单位: 秒。默认: 5。
   server:                    # 服务器设置。可配置多个。至少要配置一个。
     - protocol: 'doh'          # 必需。服务器协议。可以是 `udp`, `tcp`, `dot/tls`, `doh/https`, `http`。
       addr: ':443'             # 必需。服务器监听地址。省略 IP 会监听所有地址(包括 IPv6)。
-      timeout: 5               # 请求处理超时时间。单位: 秒。默认: 5。
       idle_timeout: 10         # 连接复用空连接超时时间。单位: 秒。默认: 10。适用于除了 `udp` 以外的协议。
       cert: '/path/to/my/cert' # `dot`, `doh` 必需。PEM 格式的证书文件。
       key: '/path/to/my/key'   # `dot`, `doh` 必需。PEM 格式的密钥文件。
@@ -700,26 +689,26 @@ v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满
 
 性能:
 
-- 二分搜索，$O(log_2(n))$
+- 二分搜索，$O(log_2(n))$。极快的匹配速度。载入再多的 IP 也不影响性能。
 - 每载入 1w IP 约占用 256KB 内存。
 
 # 补充
 
 ## 域名匹配规则
 
-域名规则有多个匹配方式:
+域名规则有多个匹配方式 (和 v2ray 一致):
 
 - 以 `domain:` 开头，域匹配。e.g: `domain:google.com` 会匹配自身 `google.com`，以及其子域名 `www.google.com`, `maps.l.google.com` 等。
 - 以 `full:` 开头，完整匹配。e.g: `full:google.com` 只会匹配自身。
 - 以 `keyword:` 开头，关键字匹配。e.g: `keyword:google.com` 会匹配包含这个字段的域名，如 `google.com.hk`, `www.google.com.hk`。
 - 以 `regexp:` 开头，正则匹配([Golang 标准](https://github.com/google/re2/wiki/Syntax))。e.g: `regexp:.+\.google\.com$`。
 
+匹配顺序(也和 v2ray 一致): `full` > `domain` > `regexp` > `keyword`。
+
 性能:
 
-- `domain` 和 `full` 匹配使用 HashMap，O(1)。载入再多的域名匹配也几乎不消耗 CPU。
-- 即使是嵌入式设备，只要内存不是非常的小，也可以使用像 [oisd](https://oisd.nl/downloads) 里的 `domains full` 这种百万数量级的广告域名屏蔽表。
+- `domain` 和 `full` 匹配使用 HashMap，O(1)。载入再多的域名也不影响性能。每载入 1w 域名约占用 1M 内存。
 - `keyword` 和 `regexp` 是遍历匹配，O(n)。不建议导入太多。
-- 每载入 1w 域名约占用 1m 内存。
 
 ---
 
