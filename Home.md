@@ -1,6 +1,6 @@
 # mosdns
 
-版本: v3.0.0-beta.1
+版本: v3.0.0-rc.1
 
 [历史版本](https://github.com/IrineSistiana/mosdns/wiki/Home/_history)
 
