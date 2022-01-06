@@ -16,7 +16,6 @@
   - [转发请求](#转发请求)
     - [fast_forward](#fast_forward)
     - [forward](#forward)
-    - [不正经的性能测试](#不正经的性能测试)
   - [动态路由](#动态路由)
     - [ipset 写入应答 IP 到系统 ipset](#ipset-写入应答-ip-到系统-ipset)
     - [nftset 写入应答 IP 到系统 nftables](#nftset-写入应答-ip-到系统-nftables)
@@ -200,7 +199,7 @@ args:
     - 'ext:./hosts'                # 可以 `ext:` 为前缀，从外部文件导入。
 ```
 
-注: 虽然都叫 hosts，但本插件所用的格式和平常 Win Linux 系统内的那个 hosts 文件不一样。
+注: 虽然都叫 hosts，但本插件所用的格式和平常 Win，Linux 系统内的那个 hosts 文件不一样。
 
 格式:
 
@@ -349,9 +348,18 @@ args:
 - `insecure_skip_verify`: 禁用 TLS 验证。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
+<details><summary>性能优化项</summary><br>
+
+- UDP: 套接字复用。流量再大也只用 1 个套接字。
+- TCP/DoT: 完整支持 RFC 7766 连接复用和乱序应答。一条连接内可同时进行多个请求。连接复用率可以无限接近 100%。可以控制最大连接数。
+  - 做个对比: coredns 的 forward 插件也支持 RFC 7766 但只能连接"重"用，也就是一个连接里只能进行一个请求，请求完成后把连接存起来等下一个请求。所以流量越大建立连接越多。
+- DoH: (计划中) 使用性能更好的 valyala/fasthttp。
+
+</details>
+
 ### forward
 
-使用了 AdguardHome 的请求模块 [AdguardTeam/dnsproxy/upstream](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。支持 AdguardHome 的 bootstrap 和 fastest_ip (测试所有解析到的 IP 的延时，然后仅返回延时最低的)。
+这个插件是 AdguardHome 的请求模块 [AdguardTeam/dnsproxy/upstream](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。支持 AdguardHome 的 bootstrap 和 fastest_ip (测试所有解析到的 IP 的延时，然后仅返回延时最低的)。
 
 初始化参数说明:
 
@@ -402,42 +410,6 @@ args:
 没有sysctl，用 `echo 2500000 > /proc/sys/net/core/rmem_max` 来解决。
 
 </details>
-
-### 不正经的性能测试
-
-以下是 mosdns 使用这两个插件和其他常见 DNS 转发器的不正经的性能测试，仅供参考。
-
-**通用 CPU**
-
-环境: 单核 i7-7700HQ @ 2.80Ghz CPU。测试程序和被测试的程序都运行在本机，没有延时。并发 32 个请求。测试程序是自用的。
-
-|     | `forward` | `fast_forward` | dnsproxy | smartdns | overture | dnsmasq |
-| --- | --------- | -------------- | -------- | -------- | -------- | ------- |
-| UDP | 6300      | 24000          | 4900     | 60000+   | 7000     | 39000   |
-| TCP | 8200      | 27000          | 3800     | 48000+   | 8600     | ?       |
-| DoT | 21000     | 25000          | 11000    | 56000+   | ?        | /       |
-| DoH | 14000     | 14000          | 6500     | 24000+   | ?        | /       |
-
-说明: `/` 表示不支持这个协议。`?` 表示未测试。单位: 每秒转发数 `op/s`。`+` 表示 smartdns 的性能爆表已超测试程序上限。
-
-**嵌入式 CPU 实测**
-
-环境: 一台普普通通的有点年头的 MT7621 路由。通过性能一般的 WIFI5 设备进行 IO，存在 1~15 ms 的不确定性延时。测试工具是 `dnsperf v2.9`，使用的参数是 `-m tcp -q 500 -l 15` (用 TCP 测试并发 500 请求测试 15 秒)。mosdns 被限制只能单线程运行，因为如果真的压满所有 CPU，路由的 WIFI 会断。
-
-[dnsperf] <-- WIFI --> [mosdns] <-- WIFI --> [模拟的服务器]
-
-|     | `forward`       | `fast_forward`   |
-| --- | --------------- | ---------------- |
-| UDP | 356 (1.36/0.30) | 620 (0.61/0.13)* |
-| TCP | 293 (1.64/0.31) | 722 (0.67/0.16)  |
-| DoT | - **            | 604 (0.80/0.20)  |
-| DoH | 298 (1.59/1.13) | 316 (1.15/0.65)  |
-
-说明:
-
-- 表内数据格式: 每秒转发数 (平均延时/延时标准差)，单位秒。
-- `*`: 貌似是因为压测导致 UDP 丢包。这个结果每次测试变化很大。
-- `**`: 测试会导致 `forward` 并行开 500 个 TLS 连接，会直接压垮设备然后所有请求都超时。
 
 ## 动态路由
 
@@ -607,7 +579,7 @@ args:
       get_user_ip_from_header: 'X-Forwarded-For'  # 适用于 `doh`, `http`。尝试从反向代理的 HTTP 头获取用户 IP。
 ```
 
-- `tcp`, `dot` 协议支持 RFC 7766 连接复用。
+- `tcp`, `dot` 协议支持完整的 RFC 7766 连接复用和乱序应答。
 - `doh` 协议为 RFC 8844 标准。支持 `GET` 和 `POST`，支持 HTTP/2。
 - `http` 协议是没有 TLS 的 `doh`，需配合 HTTPS 反向代理使用。
 - `timeout`: 这个值限定了收到的请求的最长处理时间。如果处理请求的执行序列用时超过这个时间，会被强制终止，并返回一个超时错误。
