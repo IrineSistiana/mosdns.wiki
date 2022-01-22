@@ -140,7 +140,8 @@ plugin:
             - forward_remote             # 用远程服务器
             - _return
 
-        # 剩下的未知域名用 IP 分流。详细分流原理请参考 `fallback` 的工作流程。
+        # 剩下的未知域名用 IP 分流。原理类似 ChinaDNS，但更稳定。
+        # 详细分流原理请参考 `fallback` 的工作流程。
         - primary:
             - forward_local     # 本地服务器为主。
             - if:
