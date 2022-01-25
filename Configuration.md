@@ -101,7 +101,7 @@ plugin:
         - main_sequence   # 运行主执行序列
         - modify_ttl      # 修改应答的 ttl
 
-      server:   # 启动以下服务器
+      server:   # 监听以下协议和端口
         - protocol: udp
           addr: 127.0.0.1:53
         - protocol: tcp

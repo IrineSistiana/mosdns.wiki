@@ -1,6 +1,6 @@
 # mosdns
 
-版本: v3.0.0
+版本: v3.1.0
 
 [历史版本](https://github.com/IrineSistiana/mosdns/wiki/Home/_history)
 
@@ -22,16 +22,16 @@
 
 ## 功能概述
 
-mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按需拼接插件，搭建专属于自己的 DNS 转发器。
+mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按需拼接插件，搭建出自己想要的 DNS 转发器。
 
 ## 插件概述
 
 以下是自带插件的功能:
 
 - 服务器插件:
-  - `server`: 启动 DNS 服务器。支持常见的 UDP/TCP/DoT/DoH 协议。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
+  - `server`: 启动 DNS 服务器。支持四种通用协议 UDP/TCP/DoT/DoH。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
 - 匹配器插件:
-  - `query_matcher`: 可以匹配请求的来源 IP，域名，QTYPE 和 QCLASS。
+  - `query_matcher`: 可以匹配请求的来源 IP，ECS IP，域名，QTYPE 和 QCLASS。
   - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
 - 可执行插件:
   - 转发请求至上游服务器
@@ -148,7 +148,7 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
 不想折腾，追求极简？mosdns-cn 仅包含常用功能，极简配置，极速上手，非常适用于没什么特殊需求的终端设备，比如 PC，自用路由器等。
 
 - 不存在折腾。直观的配置。安装卸载启动都只需一行命令。三分钟开箱即用。
-- 可作为简单转发器使用。也可以本地/远程 DNS 分流。预设更准确的优先域名分流然后 IP 分流策略。不怕新域名错误分流。无需频繁更新数据(每月更新即可)。
+- 可作为简单转发器使用。也可以本地/远程 DNS 分流。预设更准确的优先域名分流然后 IP 分流策略。不怕新域名错误分流，无需频繁更新数据。
 - 因为 mosdns-cn 基于 mosdns 的插件构建，所以包括了 mosdns 诸多常用功能和特性。会随 mosdns 更新。
   - lazy cache, 外部 redis cache，hosts, 修改应答的 TTL，广告屏蔽，socks5，连接复用，支持 v2ray 数据...
 
