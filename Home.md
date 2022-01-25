@@ -41,13 +41,14 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
   - 常用功能
     - `cache`: 可以缓存应答。
       - 支持使用 Redis 作为外部缓存。可以实现重启程序不会丢缓存。
-      - 支持 lazy cache 机制，可以优化糟糕网络环境下的应答响应时间。
-    - `_single_flight`: 可以去除(自动合并)下游的重复请求。
+      - 支持 lazy cache 机制，先返回已过期的应答，然后再去请求上游。可以优化糟糕网络环境下的应答响应时间。
+    - `_single_flight`: 可以合并下游的重复请求，减少上游转发量。
     - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。
-      - 相比强行屏蔽所有 IPv6/4 请求的方法，`_prefer_ipv4/6` 不会影响纯 IPv6/4 域名。
+      - 会自动判断域名是否是双栈域名，然后屏蔽，不会影响纯 IPv6/4 域名。(相比强行屏蔽所有 IPv6/4 请求的方法)
     - `ecs`: 可以在请求上附加 ECS。ECS 可以自动使用客户的 IP 地址，也可以使用预设地址。支持自定义地址掩码长度。
     - `hosts`: 域名映射 IP。支持映射多 IP。域名支持正则匹配等多种匹配模式。
-    - `blackhole`: 可以丢弃应答。可以生成空应答。也可以生成包含特定 IP 应答(这个功能在其他软件可能叫做 `fake ip`)。常用于屏蔽 IPv6，广告域名等。
+    - `blackhole`: 可以丢弃应答。可以生成空应答。也可以生成包含特定 IP 应答(这个功能在其他软件可能叫重定向或 `fake ip`)。
+      - 和匹配器插件搭配即可自由的屏蔽/重定向任何请求，比如 IPv6，广告域名等。
     - `ttl`: 修改应答的 TTL。
   - 动态路由
     - `ipset`: 将应答 IP 写入 ipset。
@@ -59,7 +60,7 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 详细插件说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
 
-如果自带插件无法满足需求，还可以添加自己编写的插件到 mosdns 内，只需实现相应 interface 即可。详见: [wiki/AddNewPlugin](https://github.com/IrineSistiana/mosdns/wiki/AddNewPlugin)
+如果自带插件无法满足需求，还可以添加自己编写的插件到 mosdns 内。详见: [wiki/AddNewPlugin](https://github.com/IrineSistiana/mosdns/wiki/AddNewPlugin)
 
 ## 如何配置
 
