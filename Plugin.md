@@ -357,7 +357,7 @@ args:
 
 **使用域名地址时注意:** `fast_forward` 没有 bootstrap。会让系统去解析域名地址。所以当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。
 
-**Openwrt 用户注意:** 连接复用的 idle_timeout 不要设太长，建议最长 5s。因为重启 interface (插拔网线，PPPoE 重登录等)后可能出现无法连接服务器的问题。详见 #278 。
+**Openwrt 用户注意:** 连接复用的 idle_timeout 不要设太长，建议最长 5s。因为重启 interface (插拔网线，PPPoE 重登录等)后可能出现无法连接服务器的问题。详见 [#278](https://github.com/IrineSistiana/mosdns/issues/278) 。
 
 ### forward
 
