@@ -79,7 +79,7 @@ plugin:
 - 屏蔽广告域名。
 - 根据域名表对类别已知的域名进行分流。
 - 根据 IP 表和域名的解析到的 IP 对类别未知的域名进行分流。
-- 双栈远程域名只返回 IPv4 地址。不影响纯 IPv6 域名的解析。
+- 双栈远程域名只返回 IPv4 屏蔽 IPv6。不影响纯 IPv6 域名的解析。
 - 适当延长或限制应答的 TTL。
 
 这个配置文件使用了 [V2Ray 路由规则文件加强版](https://github.com/Loyalsoldier/v2ray-rules-dat) 的 IP 和域名资源。下载 `geoip.dat` 和 `geosite.dat` 文件到 mosdns 的目录后，该配置就可以复制后直接使用。
@@ -99,7 +99,6 @@ plugin:
     args:
       entry:  # 这个服务器插件收到请求后会
         - main_sequence   # 运行主执行序列
-        - modify_ttl      # 修改应答的 ttl
 
       server:   # 监听以下协议和端口
         - protocol: udp
@@ -156,6 +155,8 @@ plugin:
                               # 如果 local 超过这个延时还没响应，可以假设 local 出现了问题。
                               # 这时用就采用 remote 的应答。单位: 毫秒。
           always_standby: true
+
+        - modify_ttl      # 最后修改应答的 ttl
 
   # 缓存
   - tag: 'mem_cache'
