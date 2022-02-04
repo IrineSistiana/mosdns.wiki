@@ -332,8 +332,6 @@ args:
   ca: [ ]
 ```
 
-**注意: `fast_forward` 没有 bootstrap。** 当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址。否则会出现解析死循环。
-
 - `addr` 必需。服务器地址。支持四种协议。省略 scheme 默认为 UDP 协议。省略端口号会使用协议的默认值。格式示例:
   - UDP: `8.8.8.8`, `208.67.222.222:443`
   - TCP: `tcp://8.8.8.8`
@@ -357,15 +355,9 @@ args:
 - `insecure_skip_verify`: 禁用 TLS 服务器证书验证。禁用证书验证不影响加密但有被 MITM 攻击的风险，可以节约大量计算资源。路由等性能不好的设备可以显著减少握手延时。建议实际测试后再考虑利弊做出选择。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
-<details><summary>Openwrt 用户注意: 连接复用可能有问题，idle_timeout 不要设太长</summary><br>
+**使用域名地址时注意:** `fast_forward` 没有 bootstrap。会让系统去解析域名地址。所以当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。
 
-目前发现 Openwrt 系统重启 interface (插拔网线，PPPoE 重登录等) 会导致启用了连接复用的 `fast_forward` 一段时间内无法连接到服务器，即使 interface 早已完成重启。
-
-原因是 interface 重启后，这个 interface 相关的连接不会被 Openwrt 系统关闭。`fast_forward` 不知道已有的连接失效了，仍会继续使用旧连接直到 `idle_timeout` 超时。
-
-目前没有解决方案，似乎 mosdns 做不了什么。只要 `idle_timeout` 不要设太长，就没什么影响。
-
-</details>
+**Openwrt 用户注意:** 连接复用的 idle_timeout 不要设太长，建议最长 5s。因为重启 interface 后可能出现无法连接服务器的问题。详见 #278。
 
 ### forward
 
