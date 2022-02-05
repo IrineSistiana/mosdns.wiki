@@ -12,7 +12,7 @@
     - [命令行一键安装成系统服务(多平台通用)](#命令行一键安装成系统服务多平台通用)
     - [Docker](#docker)
     - [Windows 一键脚本安装教程](#windows-一键脚本安装教程)
-    - [Openwrt init 脚本安装教程](#openwrt-init-脚本安装教程)
+    - [Openwrt 安装教程](#openwrt-安装教程)
     - [其他](#其他)
   - [命令帮助](#命令帮助)
   - [其他项目](#其他项目)
@@ -81,18 +81,20 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
 1. 下载 release 预编译包，并将里面所有文件解压。
 2. 准备好配置文件 `config.yaml` 和相关资源文件(如果有)，和 `mosdns.exe` 放在同一目录。
 3. 以管理员权限运行 `service_control.bat`。按提示安装。
-4. 将系统 DNS 服务器的地址设成 mosdns 的监听地址。可以使用 [YogaDNS](https://yogadns.com/)，免费易用但非开源。
+4. 将系统 DNS 服务器的地址设成 mosdns 的监听地址。推荐使用 [YogaDNS](https://yogadns.com/)，免费易用但非开源。
 
-### Openwrt init 脚本安装教程
+### Openwrt 安装教程
 
-*注: 以下步骤在只在官方 OpenWrt 19.07/21.02 验证过。其他修改版本不一定适用。*
+注: 部分第三方 Openwrt opkg 仓库里可能已经内置了 mosdns。可以用 opkg 安装。
+
+以下教程是 Openwrt 通用教程。理论上适用于所有 OpenWrt 19.07/21.02。
 
 1. 将这个脚本 [mosdns-init-openwrt](https://github.com/IrineSistiana/mosdns/blob/master/scripts/openwrt/mosdns-init-openwrt) 下载并保存，放在 OpenWrt 的 `/etc/init.d/`。
 2. 下载 release 预编译包，并将里面所有文件解压。
 3. 将 `mosdns` 程序放在 Openwrt 的 `/usr/bin/`。
 4. 将配置文件和资源文件等放在 Openwrt 的 `/etc/mosdns/`。
 5. 将配置文件中 mosdns 的监听地址设为为 `:5353`。
-6. 执行
+6. 启动 mosdns。
 
     ```bash
     chmod 755 /usr/bin/mosdns
@@ -101,10 +103,13 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
     /etc/init.d/mosdns-init-openwrt start
     ```
 
-7. 修改 dnsmasq 设置，使用 mosdns 作为上游。
-   1. 进入 Openwrt Luci 网页控制台，找到 dnsmasq 的设置页：`Network` -> `DHCP and DNS`
-   2. 在 `General Settings` 栏，找到 `DNS forwardings` 选项，填入 `127.0.0.1#5353`。
-   3. 在 `Resolv and Hosts Files` 栏，勾选 `Ignore resolve file`。不让 dnsmasq 使用来自运营商通告的 DNS 服务器。
+7. 修改 dnsmasq 设置。禁用 cache。禁用 wan 端通告的 DNS。让其把 mosdns 作为唯一上游。
+
+    ```bash
+    uci set dhcp.@dnsmasq[0].noresolv='1'
+    uci set dhcp.@dnsmasq[0].cachesize='0'
+    uci set dhcp.@dnsmasq[0].server='127.0.0.1#5353'
+    ```
 
 ### 其他
 
