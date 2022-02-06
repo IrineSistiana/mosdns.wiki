@@ -109,6 +109,7 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
     uci set dhcp.@dnsmasq[0].noresolv='1'
     uci set dhcp.@dnsmasq[0].cachesize='0'
     uci set dhcp.@dnsmasq[0].server='127.0.0.1#5353'
+    uci commit dhcp
     ```
 
 ### 其他
