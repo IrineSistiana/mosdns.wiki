@@ -38,8 +38,6 @@ library:
 
 ## 配置模板
 
-一个正常工作的 DNS 转发器需要一个服务器插件 `server` 和转发插件 `fast/forward`。`server` 插件的 `entry` 项可以定义如何处理收到的请求收到请求。
-
 <details><summary>简单转发器: 将不加密的 DNS53 通过 DoH 转发。点击展开</summary><br>
 
 ```yaml

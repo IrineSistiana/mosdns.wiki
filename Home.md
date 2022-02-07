@@ -85,7 +85,7 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
 
 ### Openwrt 安装教程
 
-注: 部分第三方 Openwrt opkg 仓库里可能已经内置了 mosdns。可以用 opkg 安装。
+注: 部分第三方 Openwrt opkg 仓库里可能已经内置了 mosdns。可以用 opkg 安装。然后可以直接跳到第 7 步。
 
 以下教程是 Openwrt 通用教程。理论上适用于所有 OpenWrt 19.07/21.02。
 
@@ -152,11 +152,12 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
 
 ### [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)
 
-不想折腾，追求极简？mosdns-cn 仅包含常用功能，极简配置，极速上手，非常适用于没什么特殊需求的终端设备，比如 PC，自用路由器等。
+不想折腾，追求极简，一键安装？
 
-- 不存在折腾。直观的配置。安装卸载启动都只需一行命令。三分钟开箱即用。
-- 可作为简单转发器使用。也可以本地/远程 DNS 分流。预设更准确的优先域名分流然后 IP 分流策略。不怕新域名错误分流，无需频繁更新数据。
+mosdns-cn 的配置极简且直观，常见平台(Win/Linux/Mac)安装卸载启动都只需一行命令。三分钟开箱即用，可以装完就忘，不存在折腾。非常适用于没什么特殊需求的终端设备，比如 PC，自用路由器等。
+
+- 可作为简单转发器使用。也可以本地/远程 DNS 分流。内置了优先域名分流然后 IP 分流策略。不怕新域名错误分流，有 IP 分流保底，无需频繁更新数据。
 - 因为 mosdns-cn 基于 mosdns 的插件构建，所以包括了 mosdns 诸多常用功能和特性。会随 mosdns 更新。
-  - lazy cache, 外部 redis cache，hosts, 修改应答的 TTL，广告屏蔽，socks5，连接复用，支持 v2ray 数据...
+  - 支持 v2ray 数据，lazy cache, 外部 redis cache，hosts, 修改应答的 TTL，广告屏蔽，socks5，连接复用，...
 
 ---
