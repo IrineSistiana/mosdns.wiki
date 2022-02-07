@@ -7,7 +7,9 @@
 
 ## 基本配置文件格式
 
-mosdns 的配置文件格式是 yaml。格式可自行搜索。以下是配置文件最基本的四大类:
+mosdns 的配置文件格式是 yaml。格式可自行搜索。缩进很重要，建议用自带格式检查的 notepad++ 或 vs code 编辑配置文件。
+
+以下是配置文件最基本的四大类:
 
 ```yaml
 log:                  # 日志设置
@@ -46,13 +48,14 @@ log:
   file: ''
 
 plugin:
-  - tag: server          # 服务器插件
+  - tag: server          # 服务器插件。(一个正常工作的 DNS 软件至少要一个服务器插件接收客户端的请求。)
     type: server
     args:
-      entry:
+      entry:             # <-- 在 entry 这里设定收到的请求会经过哪些插件(被哪些插件处理)。
         - mem_cache           # 启用缓存
-        - forward_google      # 转发至 google
-      server:
+        - forward_google      # 转发至 google 获取应答。
+                         # <-- 当 entry 运行结束后，会送回应答至客户端。
+      server:  # 监听以下协议和端口。
         - protocol: udp
           addr: 127.0.0.1:53
         - protocol: tcp
@@ -93,11 +96,10 @@ plugin:
 
   ################# 服务器插件 ################
 
-  # 启动服务器的插件
-  - tag: main_server
+  - tag: main_server  # 服务器插件。(一个正常工作的 DNS 软件必需要一个服务器插件接收客户端的请求。)
     type: server
     args:
-      entry:  # 这个服务器插件收到请求后会
+      entry:          # 这里设定收到的请求会经过哪些插件(被哪些插件处理)。
         - main_sequence   # 运行主执行序列
 
       server:   # 监听以下协议和端口
@@ -112,7 +114,8 @@ plugin:
 
   ################# 可执行插件 ################
 
-  # 包含分流的逻辑的插件
+  # 主执行序列。包含分流的逻辑的插件。
+  # 当然这些逻辑直接写在 `server` 的 entry 也没问题。这里只是 `sequence` 插件的示例。让配置看起来更干净。 
   - tag: main_sequence
     type: sequence
     args:
@@ -129,24 +132,24 @@ plugin:
             - query_is_local_domain   # 已知的本地域名
             - '!_query_is_common'     # 和不常见的请求类型
           exec:
-            - forward_local           # 用本地服务器
+            - forward_local           # 用本地服务器获取应答
             - _return
 
         - if:
             - query_is_non_local_domain  # 已知的非本地域名
           exec:
             - _prefer_ipv4               # 优先 IPv4
-            - forward_remote             # 用远程服务器
+            - forward_remote             # 用远程服务器获取应答
             - _return
 
         # 剩下的未知域名用 IP 分流。原理类似 ChinaDNS，但更稳定。
         # 详细分流原理请参考 `fallback` 的工作流程。
         - primary:
-            - forward_local     # 本地服务器为主。
+            - forward_local     # 本地服务器获取应答。
             - if:
-                - '!response_has_local_ip'  # 过滤掉非本地的 IP。
+                - '!response_has_local_ip'  # 应答包含非本地 IP。
               exec:
-                - _drop_response
+                - _drop_response            # 丢掉。
           secondary:
             - _prefer_ipv4
             - forward_remote
