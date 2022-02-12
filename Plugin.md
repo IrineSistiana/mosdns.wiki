@@ -316,7 +316,7 @@ args:
 
 ### fast_forward
 
-mosdns 自带模块。
+mosdns 自带模块。简单所以快。
 
 初始化参数说明:
 
@@ -360,12 +360,12 @@ args:
   - 一条连接/套接字最多能同时处理 65535 个请求，一般不会碰到这个上限。
   - 小流量场景调大 `max_conns` 会影响连接复用的效率。
   - 较差网络环境或大流量服务器可以适当调高该值将流量分散以提升稳定性。
-- `insecure_skip_verify`: 禁用 TLS 服务器证书验证。禁用证书验证不影响加密但有被 MITM 攻击的风险，可以节约大量计算资源。路由等性能不好的设备可以显著减少握手延时。建议实际测试后再考虑利弊做出选择。
+- `insecure_skip_verify`: 禁用 TLS 服务器证书验证。禁用证书验证不影响加密，可以节约大量计算资源，但有被 MITM 攻击的风险。路由等性能不好的设备可以显著降低负载于握手延时。建议实际测试后再考虑利弊做出选择。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
 **使用域名地址时注意:** `fast_forward` 没有 bootstrap。会让系统去解析域名地址。所以当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。
 
-**使用 UDP 协议时注意:** `fast_forward` 的 UDP 协议不会用 TCP 做回滚(fallback)。如果要转发 EDNS0 不要单独使用 UDP 协议避免报文太大被截断或者被丢包导致请求失败。`fast_forward` 建议所有用户除非必要，否则不要使用 UDP 协议。
+**如果要转发 EDNS0 不要使用 UDP 协议:** `fast_forward` 的 UDP 协议不会用 TCP 做回滚(fallback)。如果要转发 EDNS0 不要使用 UDP 协议避免大报文被截断导致请求失败。
 
 **Openwrt 用户注意:** 连接复用的 idle_timeout 不要设太长，因为重启 interface (插拔网线，PPPoE 重登录等)后可能出现无法连接服务器的问题。详见 [#278](https://github.com/IrineSistiana/mosdns/issues/278) ，内有另一种解决方方法。
 
