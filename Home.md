@@ -120,33 +120,42 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
 
 ## 命令帮助
 
-运行主程序
+```text
+-c string (可选)
+    配置文件路径，默认 config.yaml。
+-dir string (可选)
+    指定工作目录(一般是放配置文件和格外资源的目录)。
+-dir2exe (可选，不可与 -dir 同时使用)
+    自动使用程序所在的目录作为工作目录。
 
-- `-c string` (可选)
-  - 配置文件路径，默认 `config.yaml`。
-- `-dir string` (可选)
-  - 指定工作目录(一般是放配置文件和格外资源的目录)。
-- `-dir2exe` (可选，不可与 `-dir` 同时使用)
-  - 使用程序所在的目录作为工作目录。
+# 其他小工具命令(一次只能用一个)
 
-其他小工具命令(一次只能用一个)
+-s [install|uninstall|start|stop|restart]
+    安装/控制系统服务。可用于 Windows XP+, Linux/(systemd | Upstart | SysV),
+    和 OSX/Launchd 平台。需要管理员或 root 权限。
+    -s install 可以和 -c，-dir 参数连用，作为程序启动时用的的参数。无 -dir 会
+    默认使用程序所在的目录作为工作目录。
+    e.g. mosdns -s install (mosdns 主程序和配置文件资源文件放在同一目录下可以这样用)
+    e.g. mosdns -s install -c /etc/mosdns/config.yaml -dir /etc/mosdns
+    -s install 安装成功后需手动 mosdns -s start 启动服务才能马上使用。(因为服务
+    只会跟随系统自启，安装成功后并不会)。
+    卸载 mosdns: mosdns -s stop 然后 mosdns -s uninstall。
 
-- "一键"安装/控制系统服务: `-s [install|uninstall|start|stop|restart]`
-  - 可用于 `Windows XP+, Linux/(systemd | Upstart | SysV), and OSX/Launchd` 平台。
-  - 需要管理员或 root 权限。
-  - `install` 可以和 `-c`，`-dir` 连用，作为程序启动时用的的参数。无 `-dir` 会默认使用程序所在的目录作为工作目录。
-  - e.g. `mosdns -s install` (如果配置文件和资源跟 mosdns 在同一目录)
-  - e.g. `mosdns -s install -c /etc/mosdns/config.yaml -dir /etc/mosdns` (如果配置文件和资源跟 mosdns 不在同一目录)
-  - 安装成功后需手动 `mosdns -s start` 启动服务才能使用。(只需手动启动一次。因为服务只会跟随系统自启，安装成功后并不会)
-  - 如需卸载 mosdns，`mosdns -s stop` + `mosdns -s uninstall`。
-- RFC 7766 连接复用测试: `-probe-server-timeout [protocol://ip:port]`
-  - 探测服务器是否支持连接复用，以及其空连接保持时间。支持 `tcp` 和 `tls` 服务器。
-  - e.g. `-probe-server-timeout tcp://223.5.5.5:53`
-  - e.g. `-probe-server-timeout tls://223.5.5.5:853`
-- 转换 v2ray 数据文件成文本文件: `-conv-v2ray-domain/ip-dat string`
-  - 如果不指明类别，则所有类别都会被转换。
-  - e.g. `-conv-v2ray-domain-dat ./geosite.dat:cn`
-  - e.g. `-conv-v2ray-ip-dat ./geoip.dat`
+-probe-server-timeout [protocol://ip:port]
+    探测服务器是否支持连接复用，以及其空连接保持时间。支持 tcp 和 tls 服务器。
+    e.g. -probe-server-timeout tcp://223.5.5.5:53
+    e.g. -probe-server-timeout tls://223.5.5.5:853
+    支持基本连接复用会显示 "√ basic connection reuse test passed"。
+    支持 RFC7766 pipeline 乱序应答会显示 "√ out-of-order pipeline test passed"。
+    pipeline 乱序应答测试需要运气，如果显示 "? test finished, no out-of-order responses"。则
+    表明本次测试没有收到乱序应答。建议多测试几次。如果几次测试都一样，则服务器应该不支持乱序 pipeline。
+    一次成功则可表明服务器支持 pipeline 乱序应答。
+
+-conv-v2ray-domain/ip-dat string
+    转换 v2ray 数据文件成文本文件。如果不指明类别，则所有类别都会被转换。
+    e.g. -conv-v2ray-domain-dat ./geosite.dat:cn
+    e.g. -conv-v2ray-ip-dat ./geoip.dat
+```
 
 ## 其他项目
 

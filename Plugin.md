@@ -169,7 +169,7 @@ args:
 
   # redis 外部缓存地址。
   # 如果非空，将使用外部 redis 作为缓存。size 参数将不会有用。缓存大小由 redis 控制。
-  # 如果多个 cache 插件连接到一个 redis 数据库，数据是共享的。
+  # redis 需要 v2 及以上版本。如果多个 cache 插件连接到同一个 redis 数据库，数据是共享的。
   # TCP 连接: `redis://<user>:<password>@<host>:<port>/<db_number>`
   # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
   redis: 'redis://localhost:6379/0'
@@ -316,7 +316,7 @@ args:
 
 ### fast_forward
 
-mosdns 自带模块。简单所以快。
+mosdns 自带模块。
 
 初始化参数说明:
 
@@ -331,10 +331,11 @@ args:
       socks5: '127.0.0.1:1080'
       trusted: true
       idle_timeout: 30
+      enable_pipeline: false
       max_conns: 1
       insecure_skip_verify: false
     - addr: 'tcp://8.8.8.8'
-      idle_timeout: 5
+      idle_timeout: 10
       trusted: true
 
   timeout: 5
@@ -347,16 +348,15 @@ args:
   - DoT: `tls://dns.google`
   - DoH: `https://dns.google/dns-query`
 - `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。IP 层会使用此地址建立连接而不是从 `addr` 中得到的地址。
-  - 如果服务器地址包含域名。可以设定该参数来指定其 IP 地址，免去每次连接服务器还要解析服务器地址带来的格外消耗。
+  - 如果服务器地址包含域名。建议设定该参数来指定其 IP 地址，就可以免去每次连接服务器还要解析服务器地址带来的格外消耗。
 - `socks5`: socks5 服务器地址。格式 `host:port`。暂不支持用户名密码认证。不支持 UDP 协议。
 - `trusted`: 是否是可信服务器。
   - 可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL，不会滥用 NXDOMAIN 之类的错误应答。和服务器有没有污染没有关系。
   - 第一个服务器默认是可信服务器且不可修改。其余默认不可信。
-- `idle_timeout` 连接复用空连接最长保持时间。单位: 秒。非零值会启用连接复用。默认 DoH: 30 ，TCP/DoT: 0 (默认禁用连接复用)。
-  - 连接复用可以免去握手，让 TCP/DoT/DoH 协议的延时和 UDP 一样，还可享受 TCP 协议的快速重传机制，更稳定可靠。
-  - DoH 的连接复用由 HTTP 协议层实现。支持 HTTP/2。
-  - TCP/DoT 的连接复用不是什么黑科技，是 RFC 7766 标准。但因为 RFC 7766 的连接复用是建议并不是强制要求，服务器可以不支持，如果服务器不支持可能会出现大量请求错误。Tips: 1) mosdns 自带一个小工具命令能检查 TCP/DoT 服务器是否支持连接复用和服务器的空连接保持时间。2) 测试了几十家有名气的公共服务器(TCP/DoT)，都支持 RFC 7766。而且连接空闲时间都在 5s 以上。也根据不同地域的用户反馈，很多运营商的 DNS 也支持 TCP 复用。3) 建议该时间不要超过 5s (即使服务器支持更大的值)。连接闲置的时间越长不稳定性就越大。5s 已经可以实现接近 100% 复用率。
-- `max_conns` 连接复用最大连接数(UDP 协议是套接字数)。默认: 1。
+- `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以禁用 TCP/DoT 连接复用。
+  - DoH 的连接复用由 HTTP 协议层实现。支持 HTTP/2。TCP/DoT 的连接复用是 RFC 7766 标准。
+- `enable_pipeline`: TCP/DoT 使用 RFC 7766 的 pipeline 连接复用模式。要服务器支持。
+- `max_conns`： pipeline 连接复用最大连接数。默认: 1。(UDP 协议该参数控制使用的套接字数)
   - 一条连接/套接字最多能同时处理 65535 个请求，一般不会碰到这个上限。
   - 小流量场景调大 `max_conns` 会影响连接复用的效率。
   - 较差网络环境或大流量服务器可以适当调高该值将流量分散以提升稳定性。
@@ -365,13 +365,16 @@ args:
 
 **使用域名地址时注意:** `fast_forward` 没有 bootstrap。会让系统去解析域名地址。所以当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。
 
-**是时候放弃 UDP 协议了:** DNS over UDP 协议，已经有将近 40 年的历史了。虽然现在仍然被广泛使用，但是都是为了兼容客户端(就像 IPv4)。现有服务器早已都支持 TCP。`fast_forward` 支持很多协议，所以不需要为了兼容去使用 UDP。另外，`fast_forward` 的 TCP/DoT 实现了完整的 RFC 7766 复用。使用起来延时和 UDP 一样，而且不存在报文大小限制，还能享受 TCP 的快速重传(如果丢包，TCP 协议栈会根据延时进行快速重传，而 UDP 只能让客户端等待超时然后主动重发请求。)，稳定性和丢包时的响应延时都有极大的改善。
-
-**Openwrt 用户注意:** 连接复用的 idle_timeout 不要设太长，因为重启 interface (插拔网线，PPPoE 重登录等)后可能出现无法连接服务器的问题。详见 [#278](https://github.com/IrineSistiana/mosdns/issues/278) ，内有另一种解决方法。
+**TCP/DoT 连接复用 Tips:** mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持时间和是否支持 pipeline 模式。TCP/DoT 的连接复用是 RFC 7766 标准，不是什么黑科技。现在大多数知名公共 DNS 服务器(比如 Google, Cloudflare)支持最新的 pipeline 模式。
 
 ### forward
 
-这个插件是 AdguardHome 的请求模块 [AdguardTeam/dnsproxy/upstream](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。支持 AdguardHome 的 bootstrap 和 fastest_ip (测试所有解析到的 IP 的延时，然后仅返回延时最低的)。
+这个插件直接调用了 AdguardHome 的请求模块 [AdguardTeam/dnsproxy/upstream](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。
+
+功能上相比 `fast_forward`，该插件
+
+- 有: bootstrap，最快 IP 模式 (测试所有解析到的 IP 的延时，然后仅返回延时最低的)，DoQ，DNSCrypt。
+- 没有: TCP 连接复用。DoT pipeline 连接复用。Socks5 代理。
 
 初始化参数说明:
 
@@ -616,6 +619,7 @@ args:
 - `_qtype_AAAA`: QTYPE 是 AAAA。
 - `_qtype_A_AAAA`: QTYPE 是 A 或 AAAA。
 - `_query_is_common`: 常见请求类型。(QTYPE 是 A 或 AAAA 并且 QCLASS 是 INET)
+- `_query_edns0`: 请求包含 EDNS0。
 
 初始化参数说明:
 
