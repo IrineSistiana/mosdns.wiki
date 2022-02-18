@@ -29,32 +29,33 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 以下是自带插件的功能:
 
 - 服务器插件:
-  - `server`: 启动 DNS 服务器。支持四种通用协议 UDP/TCP/DoT/DoH。还支持 HTTP (没有 TLS 的 DoH, 用于配合反向代理)。
+  - `server`: 启动 DNS 服务器。支持四种协议 UDP/TCP/DoT/DoH。
 - 匹配器插件:
   - `query_matcher`: 可以匹配请求的来源 IP，ECS IP，域名，QTYPE 和 QCLASS。
   - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
+  - 支持直接从 v2ray 数据文件载入域名规则和 IP。支持 v2ray 所有匹配规则。
 - 可执行插件:
   - 转发请求至上游服务器
-    - 有两个插件，均支持 UDP/TCP/DoT/DoH 协议。
-    - `forward`: 还支持 bootstrap，IP 测速，最新的 DoQ 协议。
-    - `fast_forward`: 还支持 Socks5 代理。
+    - `forward`: 调用了 AdguardHome 的请求模块。支持 bootstrap，最快 IP 模式，DNSCrypt，DoQ。
+    - `fast_forward`: 自带模块，专注性能和效率。所有协议均支持连接复用。支持 Socks5 代理。
+    - 均支持 UDP/TCP/DoT/DoH 协议。TLS1.3，HTTP/2。
   - 常用功能
     - `cache`: 可以缓存应答。
       - 支持使用 Redis 作为外部缓存。可以实现重启程序不会丢缓存。
       - 支持 lazy cache 机制，先返回已过期的应答，然后再去请求上游。可以优化糟糕网络环境下的应答响应时间。
-    - `_single_flight`: 可以合并下游的重复请求，减少上游转发量。
-    - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。
-      - 会自动判断域名是否是双栈域名，然后屏蔽，不会影响纯 IPv6/4 域名。(相比强行屏蔽所有 IPv6/4 请求的方法)
+    - `_single_flight`: 可以合并(不是丢弃)下游的重复请求，减少上游转发量。
+    - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。会自动判断域名是否是双栈域名，然后屏蔽，不会影响纯 IPv6/4 域名。
     - `ecs`: 可以在请求上附加 ECS。ECS 可以自动使用客户的 IP 地址，也可以使用预设地址。支持自定义地址掩码长度。
     - `hosts`: 域名映射 IP。支持映射多 IP。域名支持正则匹配等多种匹配模式。
     - `blackhole`: 可以丢弃应答。可以生成空应答。也可以生成包含特定 IP 应答(这个功能在其他软件可能叫重定向或 `fake ip`)。
       - 和匹配器插件搭配即可自由的屏蔽/重定向任何请求，比如 IPv6，广告域名等。
     - `ttl`: 修改应答的 TTL。
   - 动态路由
-    - `ipset`: 将应答 IP 写入 ipset。
-    - `nftset`: 将应答 IP 写入 nftables set。
+    - `ipset`: 将应答 IP 写入 ipset hash:net 类型的表。
+    - `nftset`: 将应答 IP 写入 nftables set。支持 interval flag。
+    - 均使用 netlink 直接与内核通信，不依靠 ipset/nft 命令，大流量没有性能问题。
   - 其他
-    - `arbitrary`: 自定义应答。
+    - `arbitrary`: 面向高级用户。可以手动构建包含任意记录的应答。
     - `bufsize`: 可以修改请求的 EDNS0 的 UDP 负载大小。防止 UDP 碎片。
     - `padding`: 可以将 DNS 报文填充至固定长度，防止流量分析。
 

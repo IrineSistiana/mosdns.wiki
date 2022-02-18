@@ -316,7 +316,7 @@ args:
 
 ### fast_forward
 
-mosdns 自带模块。
+mosdns 自带模块。专注性能和效率。
 
 初始化参数说明:
 
@@ -369,24 +369,20 @@ args:
 
 **TCP/DoT 连接复用一些补充:**
 
-TCP/DoT 的连接复用有 RFC 标准，不是什么黑科技。`fast_forward` 有两种连接复用模式。
+使用 TCP/DoT 的连接复用的好处: 可实现和 UDP 一样的延时，没有 UDP 的包大小限制。还可享受 TCP 的快速重传机制。出现丢包由 TCP 协议栈根据线路延时进行快速重传，而 UDP 协议需要客户端等待超时然后再次请求。
 
-基本复用模式。满足早期的 RFC 1023 标准。一条连接可以重复使用但一次只能处理一个请求，多个请求并发就要多个连接，连接利用率不高。基本上所有服务器都支持。
+`fast_forward` 有两种连接复用模式。
 
-pipeline 模式。满足新标准 RFC 7766 里的 "pipeline" 模式。可以用一个连接承载所有请求。连接利用率很高。现在大多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新的 pipeline 模式。
+- 基本复用模式。满足早期的 RFC 1023 标准。基本上所有服务器都支持。连接可以重复使用。一条连接一次只能处理一个请求。如果有多个请求并发就会建立多个连接。
+- pipeline 模式。满足新标准 RFC 7766 里的 "pipeline" 模式。可以用一个连接承载所有请求。效率更高。现在大多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新的 pipeline 模式。如果服务器支持则应优先使用这个模式。
 
 用基本复用模式可以连接支持 pipeline 的服务器。但反过来不行。启用 pipeline 模式必需确定服务器是否支持。如果服务器不支持则转发性能会严重下降，而且不会有报错提醒。
 
-mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持时间和是否支持 pipeline 模式。
+mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持时间和是否支持 pipeline 模式。可作为参数 `idle_timeout`，`enable_pipeline` 的参考。
 
 ### forward
 
 这个插件直接调用了 AdguardHome 的请求模块 [AdguardTeam/dnsproxy/upstream](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。
-
-功能上相比 `fast_forward`，该插件
-
-- 有: bootstrap，最快 IP 模式 (测试所有解析到的 IP 的延时，然后仅返回延时最低的)，DoQ，DNSCrypt。
-- 没有: TCP 连接复用。DoT pipeline 连接复用。Socks5 代理。
 
 初始化参数说明:
 
@@ -558,15 +554,15 @@ args:
 
 ### padding 填充 DNS 报文至固定长度 (实验性)
 
-使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。能防止流量分析保护隐私(来源: [Google DNS 开发者文档](https://developers.google.com/speed/public-dns/docs/doh#privacy_best_practices))。填充 DNS 报文这种操作是有规范的(RFC 7830, 8467)。Google，Cloudflare 等都已支持。
+使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。能防止流量分析保护隐私(来源: [Google DNS 开发者文档 - 最佳隐私实践](https://developers.google.com/speed/public-dns/docs/doh#privacy_best_practices))。填充 DNS 报文这种操作是有规范的(RFC 7830, 8467)，没有兼容性问题。所有服务器都能接受 padding 的请求。Google，Cloudflare 等服务器现在还会 padding 应答。
 
 预定义插件:
 
 - 填充请求:
-  - `_pad_query`: 会填充请求至 RFC 8467 建议的 128 bytes。建议紧挨在转发插件前面，中间不要有其他插件。因为如果请求前被其他插件修改，其长度会变。
+  - `_pad_query`: 作为客户端填充请求至 RFC 8467 建议的 128 bytes。建议紧挨在转发插件前面，中间不要有其他插件。因为如果请求前被其他插件修改，其长度会变。
 - 填充应答:
-  - `_enable_conditional_response_padding`: 启用有条件应答填充。如果客户端对请求进行了填充，则填充应答至 RFC 8467 建议的 468 bytes。(比如 Google DNS 目前是有条件填充)
-  - `_enable_response_padding`: 启用应答填充。只要请求包含 EDNS0，则填充应答至 468 bytes。(比如 Cloudflare DNS 目前是这个填充方式)
+  - `_enable_conditional_response_padding`: 作为服务器启用有条件应答填充。如果客户端对请求进行了填充，则填充应答至 RFC 8467 建议的 468 bytes。(比如 Google DNS 服务器目前是有条件填充)
+  - `_enable_response_padding`: 作为服务器启用应答填充。只要请求包含 EDNS0，则填充应答至 468 bytes。(比如 Cloudflare DNS 服务器目前是这个填充方式)
   - 为避免其他插件在填充后修改了应答导致长度发送变化，这两个插件尽量放在执行序列最靠前位置。
 
 补充:
@@ -614,7 +610,7 @@ args:
       get_user_ip_from_header: 'X-Forwarded-For'  # 适用于 `doh`, `http`。尝试从反向代理的 HTTP 头获取用户 IP。
 ```
 
-- `tcp`, `dot` 协议支持完整的 RFC 7766 连接复用和 pipeline 乱序应答。
+- `tcp`, `dot` 协议支持最新的 RFC 7766 的 pipeline 连接复用模式(乱序应答)。
 - `doh` 协议为 RFC 8844 标准。支持 `GET` 和 `POST`，支持 HTTP/2。
 - `http` 协议是没有 TLS 的 `doh`，需配合 HTTPS 反向代理使用。
 - `timeout`: 这个值限定了收到的请求的最长处理时间。如果处理请求的执行序列用时超过这个时间，会被强制终止，并返回一个超时错误。
