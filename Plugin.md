@@ -360,7 +360,7 @@ args:
   - 一条连接/套接字最多能同时处理 65535 个请求，一般不会碰到这个上限。
   - 小流量场景调大 `max_conns` 会影响连接复用的效率。
   - 较差网络环境或大流量服务器可以适当调高该值将流量分散以提升稳定性。
-- `insecure_skip_verify`: 禁用 TLS 服务器证书验证。禁用证书验证不影响加密，可以节约大量计算资源，但有被 MITM 攻击的风险。路由等性能不好的设备可以显著降低负载于握手延时。建议实际测试后再考虑利弊做出选择。
+- `insecure_skip_verify`: 禁用 TLS 服务器证书验证。禁用证书验证不影响加密，可以节约大量计算资源，但有被 MITM 攻击的风险。路由等性能不好的设备可以显著握手延时。建议实际测试后再考虑利弊做出选择。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
 **使用域名地址时注意:**
@@ -554,16 +554,17 @@ args:
 
 ### padding 填充 DNS 报文至固定长度 (实验性)
 
-使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。能防止流量分析保护隐私(来源: [Google DNS 开发者文档 - 最佳隐私实践](https://developers.google.com/speed/public-dns/docs/doh#privacy_best_practices))。填充 DNS 报文这种操作是有规范的(RFC 7830, 8467)，没有兼容性问题。所有服务器都能接受 padding 的请求。Google，Cloudflare 等服务器现在还会 padding 应答。
+使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。能防止流量分析保护隐私(来源: [Google DNS 开发者文档 - 最佳隐私实践](https://developers.google.com/speed/public-dns/docs/doh#privacy_best_practices))。填充 DNS 报文这种操作是有规范的(RFC 7830, 8467)，没有兼容性问题。所有服务器都能接受被填充的请求。Google，Cloudflare 等服务器现在还会主动填充应答。
 
 预定义插件:
 
 - 填充请求:
-  - `_pad_query`: 作为客户端填充请求至 RFC 8467 建议的 128 bytes。建议紧挨在转发插件前面，中间不要有其他插件。因为如果请求前被其他插件修改，其长度会变。
+  - `_pad_query`: 作为客户端填充请求至 RFC 8467 建议的 128 bytes。
+  - 使用位置要求: 必需在转发插件前面才有用。`_pad_query` 和转发插件之间不应该有其他会修改请求的插件。因为如果请求被其他插件修改，其长度可能会变。
 - 填充应答:
   - `_enable_conditional_response_padding`: 作为服务器启用有条件应答填充。如果客户端对请求进行了填充，则填充应答至 RFC 8467 建议的 468 bytes。(比如 Google DNS 服务器目前是有条件填充)
   - `_enable_response_padding`: 作为服务器启用应答填充。只要请求包含 EDNS0，则填充应答至 468 bytes。(比如 Cloudflare DNS 服务器目前是这个填充方式)
-  - 为避免其他插件在填充后修改了应答导致长度发送变化，这两个插件尽量放在执行序列最靠前位置。
+  - 使用位置要求: 任何位置。但在填充应答插件前面不应该有会修改应答的插件。因为如果应答被其他插件修改，其长度可能会变。建议直接放在执行序列最靠前位置。
 
 补充:
 
