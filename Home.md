@@ -33,11 +33,12 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 - 匹配器插件:
   - `query_matcher`: 可以匹配请求的来源 IP，ECS IP，域名，QTYPE 和 QCLASS。
   - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
+  - 域名和 IP 数据不和配置文件耦合，支持从独立文本文件载入。通用格式(域名就是域名，IP 就是 IP，一行一条)。
   - 支持直接从 v2ray 数据文件载入域名规则和 IP。支持 v2ray 所有匹配规则。
 - 可执行插件:
   - 转发请求至上游服务器
     - `forward`: 调用了 AdguardHome 的请求模块。支持 bootstrap，最快 IP 模式，DNSCrypt，DoQ。
-    - `fast_forward`: 自带模块，专注性能和效率。所有协议均支持连接复用。支持 Socks5 代理。
+    - `fast_forward`: 自带模块，所有协议均支持连接复用。支持 Socks5 代理。
     - 均支持 UDP/TCP/DoT/DoH 协议。TLS1.3，HTTP/2。
   - 常用功能
     - `cache`: 可以缓存应答。
@@ -46,7 +47,7 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
     - `_single_flight`: 可以合并(不是丢弃)下游的重复请求，减少上游转发量。
     - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。会自动判断域名是否是双栈域名，然后屏蔽，不会影响纯 IPv6/4 域名。
     - `ecs`: 可以在请求上附加 ECS。ECS 可以自动使用客户的 IP 地址，也可以使用预设地址。支持自定义地址掩码长度。
-    - `hosts`: 域名映射 IP。支持映射多 IP。域名支持正则匹配等多种匹配模式。
+    - `hosts`: 为域名设定 IP。支持单域名设定多 IP。域名支持正则匹配等多种匹配模式。
     - `blackhole`: 可以丢弃应答。可以生成空应答。也可以生成包含特定 IP 应答(这个功能在其他软件可能叫重定向或 `fake ip`)。
       - 和匹配器插件搭配即可自由的屏蔽/重定向任何请求，比如 IPv6，广告域名等。
     - `ttl`: 修改应答的 TTL。
@@ -150,7 +151,6 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
     支持 RFC7766 pipeline 乱序应答会显示 "√ out-of-order pipeline test passed"。
     pipeline 乱序应答测试需要运气，如果显示 "? test finished, no out-of-order responses"。则
     表明本次测试没有收到乱序应答。建议多测试几次。如果几次测试都一样，则服务器应该不支持乱序 pipeline。
-    一次成功则可表明服务器支持 pipeline 乱序应答。
 
 -conv-v2ray-domain/ip-dat string
     转换 v2ray 数据文件成文本文件。如果不指明类别，则所有类别都会被转换。
@@ -164,10 +164,11 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
 
 不想折腾，追求极简，一键安装？
 
-mosdns-cn 的配置极简且直观，常见平台(Win/Linux/Mac)安装卸载启动都只需一行命令。三分钟开箱即用，可以装完就忘，不存在折腾。适用于没什么特殊需求的终端设备，比如 PC，自用路由器等。
+mosdns-cn 的配置极简且直观，常见平台(Win/Linux/Mac)安装卸载启动都只需一行命令。三分钟开箱即用，不存在折腾。适用于没什么特殊需求的终端设备，比如 PC，自用路由器等。
 
-- 可作为简单转发器使用。也可以本地/远程 DNS 分流。内置了优先域名分流然后 IP 分流策略。不怕新域名错误分流，有 IP 分流保底，无需频繁更新数据。
-- 因为 mosdns-cn 基于 mosdns 的插件构建，所以包括了 mosdns 诸多常用功能和特性。会随 mosdns 更新。
+- 可作为简单转发器使用。支持 UDP/TCP/DoT/DoH。
+- 也可以本地/远程 DNS 分流。内置了优先域名分流然后 IP 分流策略。
+- 基于 mosdns 的插件构建，会随 mosdns 更新。
   - 支持 v2ray 数据，lazy cache, 外部 redis cache，hosts, 修改应答的 TTL，广告屏蔽，socks5，连接复用，...
 
 ---
