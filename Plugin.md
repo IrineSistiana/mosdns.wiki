@@ -169,12 +169,18 @@ args:
 
   # redis 外部缓存地址。
   # 如果非空，将使用外部 redis 作为缓存。size 参数将不会有用。缓存大小由 redis 控制。
+  # cache 不会删除 redis 中的数据，但会为数据设定 TTL。
   # redis 需要 v2 及以上版本。如果多个 cache 插件连接到同一个 redis 数据库，数据是共享的。
   # TCP 连接: `redis://<user>:<password>@<host>:<port>/<db_number>`
   # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
   redis: 'redis://localhost:6379/0'
 
-  # lazy cache 设定。
+  # redis 超时。单位: 毫秒。默认: 50。
+  # 如果 redis 在该时间内无响应，cache 会认为 redis 出现了问题。cache 会临时停用 redis 并
+  # 跳过所有请求。同时间歇性尝试 ping redis，直至再次成功连接。
+  redis_timeout: 50
+
+  # lazy cache 设定。lazy_cache_ttl > 0 会启用 lazy cache。
   # 所有应答都会在缓存中存留 lazy_cache_ttl 秒。
   # 如果命中过期的应答，则会立即返回 TTL 为 lazy_cache_reply_ttl 的应答，然后后台去更新该应答。
   lazy_cache_ttl: 0        # lazy cache 生存时间。单位: 秒。默认: 0 (禁用 lazy cache)。
@@ -184,9 +190,9 @@ args:
   cache_everything: false  # cache 默认只缓存有且只有一个 Question 的请求的应答。启用后可强制
                            # 缓存所有应答。
                            # 注意: 不要启用这个选项，除非你知道自己在做什么。这个选项会简单粗暴
-                           # 的将完整的请求作为 key，不管请求里包含什么记录。mosdns 没有能力
-                           # 单独处理各种 DNS 记录。如果需要功能更精细完整的 cache，请用专业软
-                           # 件，比如 unbound。
+                           # 的将完整的请求作为 key，不管请求里包含什么记录。启用后可能会严重降低
+                           # 缓存命中率。mosdns 没有能力单独处理各种 DNS 记录。如果需要功能更精细
+                           # 完整的 cache，请用专业软件，比如 unbound。
 ```
 
 <details><summary>使用 dig 等工具测试发现缓存没有生效</summary><br>
