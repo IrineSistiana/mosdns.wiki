@@ -177,7 +177,8 @@ args:
 
   # redis 超时。单位: 毫秒。默认: 50。
   # 如果 redis 在该时间内无响应，cache 会认为 redis 出现了问题。cache 会临时停用 redis 并
-  # 跳过所有请求。同时间歇性尝试 ping redis，直至再次成功连接。
+  # 跳过所有请求。同时间歇性(1~30s 逐次递增)尝试 ping redis，直至再次成功连接。
+  # 注: 用户需保证 redis 足够的快，连接稳定。一个慢 redis 会严重影响 cache 的性能。
   redis_timeout: 50
 
   # lazy cache 设定。lazy_cache_ttl > 0 会启用 lazy cache。
@@ -190,9 +191,11 @@ args:
   cache_everything: false  # cache 默认只缓存有且只有一个 Question 的请求的应答。启用后可强制
                            # 缓存所有应答。
                            # 注意: 不要启用这个选项，除非你知道自己在做什么。这个选项会简单粗暴
-                           # 的将完整的请求作为 key，不管请求里包含什么记录。启用后可能会严重降低
-                           # 缓存命中率。mosdns 没有能力单独处理各种 DNS 记录。如果需要功能更精细
-                           # 完整的 cache，请用专业软件，比如 unbound。
+                           # 的将完整的请求作为 key，不管请求里包含什么记录。用户需大致了解下游
+                           # 请求内都包含了哪些附加的记录后再启用该选项。某些记录，比如大量的 EDNS0 
+                           # COOKIE 和 PADDING，可能会大幅降低缓存命中率。mosdns 没有能力单独
+                           # 处理各种 DNS 记录。如果需要功能更精细完整的 cache，请用专业软件，比
+                           # 如 unbound。
 ```
 
 <details><summary>使用 dig 等工具测试发现缓存没有生效</summary><br>
