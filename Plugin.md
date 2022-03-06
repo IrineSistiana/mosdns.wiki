@@ -325,7 +325,7 @@ args:
 
 ### fast_forward
 
-mosdns 自带模块。该模块功能不多，但更快。比较适合大流量场景。
+mosdns 自带模块。没有太过魔法功能，比较适合大流量场景和专业用户。
 
 初始化参数说明:
 
@@ -341,6 +341,7 @@ args:
       trusted: true
       idle_timeout: 30
       enable_pipeline: false
+      enable_http3: false
       max_conns: 1
       insecure_skip_verify: false
     - addr: 'tcp://8.8.8.8'
@@ -354,23 +355,27 @@ args:
 - `addr` 必需。服务器地址。支持四种协议。省略 scheme 默认为 UDP 协议。省略端口号会使用协议的默认值。格式示例:
   - UDP: `8.8.8.8`, `208.67.222.222:443`
   - TCP: `tcp://8.8.8.8`
-  - DoT: `tls://dns.google`，`tls://8.8.8.8:853`
-  - DoH: `https://dns.google/dns-query`， `https://8.8.8.8/dns-query`
+  - DoT (RFC7858): `tls://dns.google`，`tls://8.8.8.8:853`
+  - DoH (RFC8484 GET): `https://dns.google/dns-query`， `https://8.8.8.8/dns-query`
   - Tips: 优先使用 IP 地址。因为如果包含域名，解析这个域名会有格外性能和时间上的消耗。
-- `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。IP 层会使用此地址建立连接而不是从 `addr` 中得到的地址。
-  - 如果服务器必需要用域名连接，设定该参数仍可手动指定其 IP 地址，然后免去解析域名的格外消耗。
-- `socks5`: socks5 服务器地址。格式 `host:port`。暂不支持用户名密码认证。不支持 UDP 协议。
+- `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。UDP/TCP 协议层会使用此地址建立连接而不是从 `addr` 中得到的地址。
+  - 设定该参数仍可手动指定其 IP 地址，然后免去解析域名的格外消耗。
+  - 只影响 UDP/TCP 协议层，不影响 TLS 的 SNI 和 HTTP 的 Host 头等。
+- `socks5`: socks5 服务器地址。格式 `host:port`。暂不支持用户名密码认证。不支持 UDP 和启用了 HTTP3 的 DoH 协议。
 - `trusted`: 是否是可信服务器。
   - 可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL，不会滥用 NXDOMAIN 之类的错误应答。和服务器有没有污染没有关系。
   - 第一个服务器默认是可信服务器且不可修改。其余默认不可信。
-- `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以禁用 TCP/DoT 连接复用。
-  - DoH 的连接复用由 HTTP 协议层实现。支持 HTTP/2。TCP/DoT 的连接复用是 RFC 标准。
+- `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以强行禁用 TCP/DoT 连接复用。
+  - DoH 的连接复用有 HTTP。TCP/DoT 的连接复用是 RFC 标准。
 - `enable_pipeline`: TCP/DoT 使用 RFC 7766 的 pipeline 连接复用模式。要服务器支持。
-- `max_conns`： pipeline 连接复用最大连接数。默认: 1。(UDP 协议该参数控制使用的套接字数)
-  - 一条连接/套接字最多能同时处理 65535 个请求，一般不会碰到这个上限。
-  - 小流量场景调大 `max_conns` 会影响连接复用的效率。
-  - 较差网络环境或大流量服务器可以适当调高该值将流量分散以提升稳定性。
-- `insecure_skip_verify`: 禁用 TLS 服务器证书验证。禁用证书验证不影响加密，可以节约大量计算资源，但有被 MITM 攻击的风险。路由等性能不好的设备可以显著握手延时。建议实际测试后再考虑利弊做出选择。
+- `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3。要服务器支持。
+  - 注意: 这个协议仍然是 DoH，不是 DNS over QUIC。
+  - HTTP/3 还在草案阶段(2022-03-06)。该参数未来(HTTP/3普及?，几年之后?)可能会变。
+- `max_conns`： 默认: 1。
+  - UDP 协议时该参数控制收发数据包使用的套接字数。一般没必要改。
+  - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。如果新请求没有空闲连接可用但能建立新连接(未到最大连接数上限)，本插件就会去建立新连接，否则随机将请求分发至已有连接。小流量场景调大 `max_conns` 可能会影响连接复用的效率。大流量服务器可能需要调高该值将流量分散，避免达到服务端的单条连接并发请求上限。注意: 由于服务端和客户端没有方法协商这个上限值，所以服务端的一般做法是达到上限后新请求放入一个队列不会立即处理(会导致请求延时增加)或直接关闭连接(连接内所有请求全部失败)。
+  - DoH 协议时该参数控制 HTTP/1 和 HTTP/2 的最大连接数。大流量服务器可能需要调高该值将流量分散，避免连接达到服务端的上限。如果所有连接都达到了上限，并且连接数达到了 `max_conns` 上限，后续请求会在本地被阻塞。
+- `insecure_skip_verify`: 禁用 TLS 服务器证书验证。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
 **使用域名地址时注意:**
@@ -381,14 +386,26 @@ args:
 
 使用 TCP/DoT 的连接复用的好处: 可实现和 UDP 一样的延时，没有 UDP 的包大小限制。还可享受 TCP 的快速重传机制。出现丢包由 TCP 协议栈根据线路延时进行快速重传，而 UDP 协议需要客户端等待超时然后再次请求。
 
-`fast_forward` 有两种连接复用模式。
+`fast_forward` 的两种连接复用模式。
 
-- 基本复用模式。满足早期的 RFC 1023 标准。基本上所有服务器都支持。连接可以重复使用。一条连接一次只能处理一个请求。如果有多个请求并发就会建立多个连接。
-- pipeline 模式。满足新标准 RFC 7766 里的 "pipeline" 模式。可以用一个连接承载所有请求。效率更高。现在大多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新的 pipeline 模式。如果服务器支持则应优先使用这个模式。
+- 非 pipeline 模式。满足早期的 RFC 1023 标准。连接可以重复使用。一条连接一次只能处理一个请求。如果有多个请求并发就会建立多个连接。
+- pipeline 模式。满足新标准 RFC 7766。可以用一个连接承载所有请求。效率更高。现在大多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新的 pipeline 模式。如果服务器支持则应优先使用这个模式。
 
-用基本复用模式可以连接支持 pipeline 的服务器。但反过来不行。启用 pipeline 模式必需确定服务器是否支持。如果服务器不支持则转发性能会严重下降，而且不会有报错提醒。
+用非 pipeline 模式可以连接支持 pipeline 的服务器。但反过来不行。pipeline 模式必需要服务器支持。如果服务器不支持则转发性能会严重下降，而且大概率不会有报错提醒。
 
 mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持时间和是否支持 pipeline 模式。可作为参数 `idle_timeout`，`enable_pipeline` 的参考。
+
+**测试 DoH 是否支持 HTTP3:**
+
+最简单方法: Google 搜 `http3 test`，有可以在线 HTTP3 测试的网站。
+
+本地测试: curl 7.66.0 版本以上可以
+
+```bash
+curl --http3 https://cloudflare-dns.com
+```
+
+已知 Cloudflare `https://cloudflare-dns.com/dns-query` 和 Google `https://google.dns/dns-query` 现已支持 HTTP3。
 
 ### forward
 

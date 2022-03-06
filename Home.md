@@ -1,6 +1,6 @@
 # mosdns
 
-版本: v3.3.0
+版本: v3.4.0
 
 [历史版本](https://github.com/IrineSistiana/mosdns/wiki/Home/_history)
 
@@ -38,8 +38,8 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 - 可执行插件:
   - 转发请求至上游服务器
     - `forward`: 调用了 AdguardHome 的请求模块。支持 bootstrap，最快 IP 模式，DNSCrypt，DoQ。
-    - `fast_forward`: 自带模块，所有协议均支持连接复用。支持 Socks5 代理。
-    - 均支持 UDP/TCP/DoT/DoH 协议。TLS1.3，HTTP/2。
+    - `fast_forward`: 自带模块，所有协议均支持连接复用。支持 Socks5 代理。支持 DoH3。
+    - 均支持 UDP/TCP/DoT/DoH 协议。
   - 常用功能
     - `cache`: 可以缓存应答。
       - 支持使用 Redis 作为外部缓存。可以实现重启程序不会丢缓存。
