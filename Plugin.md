@@ -368,8 +368,8 @@ args:
 - `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以强行禁用 TCP/DoT 连接复用。
   - DoH 的连接复用有 HTTP。TCP/DoT 的连接复用是 RFC 标准。
 - `enable_pipeline`: TCP/DoT 使用 RFC 7766 的 pipeline 连接复用模式。要服务器支持。
-- `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3。要服务器支持。
-  - 注意: 这个协议仍然是 DoH，不是 DNS over QUIC。
+- `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3(HTTP + QUIC)。要服务器支持。
+  - 注意: 这个协议仍然是 DoH，不是那个草案 DNS over QUIC。
   - HTTP/3 还在草案阶段(2022-03-06)。该参数未来(HTTP/3普及?，几年之后?)可能会变。
 - `max_conns`： 默认: 1。
   - UDP 协议时该参数控制收发数据包使用的套接字数。一般没必要改。

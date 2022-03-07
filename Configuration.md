@@ -223,6 +223,10 @@ plugin:
 
 ## 配置文件模板生成
 
+**注意: 不用使用该功能。该功能设计时没有考虑安全问题。将在 v4 版本弃用。** 详见 [#309](https://github.com/IrineSistiana/mosdns/issues/309)。
+
+<details><summary>内容已折叠</summary><br>
+
 在解析 yaml 之前，配置文件如果有 `${{ cmd }}`，里面的命令 `cmd` 会被执行，然后自身会被 stdout 输出替换。如果 stdout 输出内仍包含 `${{ }}` 解构则会继续替换下去。`cmd` 的 stderr 会重定向至 mosdns 的 stderr。如果 `cmd` 失败，则 mosdns 也会报错退出。
 
 限制:
@@ -256,3 +260,5 @@ plugin:
 # 远程配置文件。
 ${{ wget -O - https://my/config.yaml }}
 ```
+
+</details>
