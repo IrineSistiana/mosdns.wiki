@@ -17,6 +17,7 @@
   - [命令帮助](#命令帮助)
   - [其他项目](#其他项目)
     - [mosdns-cn](#mosdns-cn)
+    - [cfdohpw](#cfdohpw)
 
 ---
 
@@ -176,13 +177,19 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
 
 ### [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)
 
-不想折腾，追求极简，一键安装？
+没什么特殊需求，只想 DNS 分流，不想折腾？
 
-mosdns-cn 的配置极简且直观，常见平台(Win/Linux/Mac)安装卸载启动都只需一行命令。三分钟开箱即用，不存在折腾。适用于没什么特殊需求的终端设备，比如 PC，自用路由器等。
+配置 mosdns-cn 只需三分钟，可以命令行一键安装自启，开箱即用不存在折腾。适用于没什么特殊需求的终端设备，比如 PC，自用路由器等。
 
 - 可作为简单转发器使用。支持 UDP/TCP/DoT/DoH。
 - 也可以本地/远程 DNS 分流。内置了优先域名分流然后 IP 分流策略。
 - 基于 mosdns 的插件构建，会随 mosdns 更新。
-  - 支持 v2ray 数据，lazy cache, 外部 redis cache，hosts, 修改应答的 TTL，广告屏蔽，socks5，连接复用，...
+  - 支持 v2ray 数据，极快匹配速度，lazy cache, 外部 redis cache，hosts, 修改应答的 TTL，广告屏蔽，socks5，连接复用低延时，...
+
+### [cfdohpw](https://github.com/IrineSistiana/cfdohpw)
+
+一个 Cloudflare Workers 脚本。
+
+借助 Cloudflare CDN 平台中转加速任意 DoH (RFC8484) 流量。只需一个 Cloudflare 账号，无需自备服务器和域名。用浏览器点鼠标复制粘贴就能完成配置。
 
 ---
