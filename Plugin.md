@@ -87,7 +87,7 @@ mosdns 加载配置文件时**不会检查插件内引用的 `tag` 是否正确*
     # ...           # 不限数量，可继续添加。
 ```
 
-<details><summary>高级操作: 并发</summary><br>
+<details><summary>高级操作: 并发，失败自动回滚(故障转移)</summary><br>
 
 ```yaml
 # 可以是 parallel。
