@@ -382,9 +382,13 @@ args:
 
 `fast_forward` 没有 bootstrap。会让系统去解析域名地址。所以当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。
 
-**TCP/DoT 连接复用一些补充:**
+**UDP 协议一些补充:**
 
-使用 TCP/DoT 的连接复用的好处: 可实现和 UDP 一样的延时，没有 UDP 的包大小限制。还可享受 TCP 的快速重传机制。出现丢包由 TCP 协议栈根据线路延时进行快速重传，而 UDP 协议需要客户端等待超时然后再次请求。因此建议线路不好或者使用了 EDNS0 的用户优先使用 TCP。
+如果插件收到了"被截断的"(truncated)的 UDP 报文，会用 TCP 重试，然后打印一条警告 `truncated udp msg received, retrying tcp`。看见太多该警告请考虑换其他协议。
+
+Tips: 因为本插件的其他协议都有连接复用的能力，延时可以和 UDP 一样低，没有 UDP 的包大小限制，还有快速重传机制(出现丢包会根据线路延时进行快速重传，而 UDP 协议需要客户端等待超时然后再次请求)。因此不一定非要用 UDP 协议。
+
+**TCP/DoT 连接复用一些补充:**
 
 `fast_forward` 的两种连接复用模式。
 
@@ -405,7 +409,7 @@ mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持�
 curl --http3 https://cloudflare-dns.com
 ```
 
-已知 Cloudflare `https://cloudflare-dns.com/dns-query` 和 Google `https://google.dns/dns-query` 现已支持 HTTP3。
+已知 Cloudflare `https://cloudflare-dns.com/dns-query` 和 Google `https://google.dns/dns-query` 现已支持 HTTP3。可做参考。
 
 ### forward
 
