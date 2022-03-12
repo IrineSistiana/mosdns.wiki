@@ -29,7 +29,7 @@ include:
   - './upstream.yaml'
 
 
-# 载入格外的库(golang plugin)。release 里预编译的 mosdns 没启用这个功能。
+# 载入格外的库(golang plugin)。release 里预编译的 mosdns 没启用这个功能。实验性功能，不保证稳定。
 library:
   - './lib1.so'
 ```
