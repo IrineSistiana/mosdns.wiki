@@ -1,6 +1,6 @@
 # mosdns
 
-版本: v3.4.0
+版本: v3.5.0
 
 [历史版本](https://github.com/IrineSistiana/mosdns/wiki/Home/_history)
 
@@ -60,10 +60,13 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
     - `arbitrary`: 面向高级用户。可以手动构建包含任意记录的应答。
     - `bufsize`: 可以修改请求的 EDNS0 的 UDP 负载大小。防止 UDP 碎片。
     - `padding`: 可以将 DNS 报文填充至固定长度，防止流量分析。
+    - `redirect`: 可以替换(重定向)请求的域名。请求域名 A，但返回域名 B 的记录。
 
-详细插件说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
+自带插件详细说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
 
-如果自带插件无法满足需求，还可以添加自己编写的插件到 mosdns 内。详见: [wiki/AddNewPlugin](https://github.com/IrineSistiana/mosdns/wiki/AddNewPlugin)
+[mosdns 外围插件库](https://github.com/IrineSistiana/mosdns-plugin)，里面还有第三方或用途特殊的插件。
+
+还可以添加自己编写的插件到 mosdns 内。详见: [wiki/AddNewPlugin](https://github.com/IrineSistiana/mosdns/wiki/AddNewPlugin)
 
 ## 如何配置
 

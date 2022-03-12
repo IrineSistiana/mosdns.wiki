@@ -23,6 +23,7 @@
     - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
     - [bufsize 限制请求的 EDNS0 的 UDP 负载大小](#bufsize-限制请求的-edns0-的-udp-负载大小)
     - [padding 填充 DNS 报文至固定长度 (实验性)](#padding-填充-dns-报文至固定长度-实验性)
+    - [redirect 替换请求的域名 (实验性)](#redirect-替换请求的域名-实验性)
     - [sleep 延时执行](#sleep-延时执行)
 - [服务插件](#服务插件)
   - [server 启动 DNS/DoT/DoH 服务器](#server-启动-dnsdotdoh-服务器)
@@ -325,7 +326,7 @@ args:
 
 ### fast_forward
 
-mosdns 自带模块。没有太过魔法功能，比较适合大流量场景和专业用户。
+mosdns 自带模块。比较适合大流量场景和专业用户。
 
 初始化参数说明:
 
@@ -384,7 +385,7 @@ args:
 
 **UDP 协议一些补充:**
 
-如果插件收到了"被截断的"(truncated)的 UDP 报文，会用 TCP 重试，然后打印一条警告 `truncated udp msg received, retrying tcp`。看见太多该警告请考虑换其他协议。
+支持 TCP fallback。如果插件收到了"被截断的"(truncated)的 UDP 报文，会用 TCP 重试，然后打印一条警告 `truncated udp msg received, retrying tcp`。看见太多该警告请考虑换其他协议。
 
 Tips: 因为本插件的其他协议都有连接复用的能力，延时可以和 UDP 一样低，没有 UDP 的包大小限制，还有快速重传机制(出现丢包会根据线路延时进行快速重传，而 UDP 协议需要客户端等待超时然后再次请求)。因此不一定非要用 UDP 协议。
 
@@ -395,7 +396,7 @@ Tips: 因为本插件的其他协议都有连接复用的能力，延时可以�
 - 非 pipeline 模式(兼容模式)。满足早期的 RFC 1023 标准。所有服务器都支持。连接会重复使用。一条连接一次只能处理一个请求。如果有多个请求并发就会建立多个连接。
 - pipeline 模式。满足新标准 RFC 7766。可以用一个连接承载所有请求。效率更高。现在大多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新的 pipeline 模式。如果服务器支持则应优先使用这个模式。
 
-用非 pipeline 模式可以连接支持 pipeline 的服务器。但反过来不行。pipeline 模式必需要服务器支持。如果服务器不支持则转发性能会严重下降，而且大概率不会有报错提醒。
+pipeline 模式必需要服务器支持。如果服务器不支持则转发性能会严重下降，而且大概率不会有报错提醒。
 
 mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持时间和是否支持 pipeline 模式。可作为参数 `idle_timeout`，`enable_pipeline` 的参考。
 
@@ -600,6 +601,26 @@ args:
 补充:
 
 - 只有使用加密的 DNS 连接，填充才有意义。
+
+### redirect 替换请求的域名 (实验性)
+
+替换(重定向)请求的域名。请求域名 A，但返回域名 B 的记录。
+
+A/AAAA 等常见的 DNS 记录应该没问题。不保证所有类型的记录都能兼容。
+
+初始化参数说明:
+
+```yaml
+tag: ''
+type: 'redirect'
+args:
+  rule:
+  # 格式 [域名匹配规则] [重定向至域名] 
+    - www.google.com dns.google
+    - ext:./file.txt # 以 `ext:` 开头，从外部文件导入。
+```
+
+- `域名匹配规则`: 如果匹配方式被省略，则默认是 `full` 完整匹配。域名匹配方式详见 [域名匹配规则](#域名匹配规则)。
 
 ### sleep 延时执行
 
