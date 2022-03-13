@@ -358,11 +358,11 @@ args:
   - TCP: `tcp://8.8.8.8`
   - DoT (RFC7858): `tls://dns.google`，`tls://8.8.8.8:853`
   - DoH (RFC8484 GET): `https://dns.google/dns-query`， `https://8.8.8.8/dns-query`
+  - 地址包含域名时请注意: 当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。因为 `fast_forward` 没有 bootstrap，会让系统去解析域名地址。
   - Tips: 优先使用 IP 地址。因为如果包含域名，解析这个域名会有格外性能和时间上的消耗。
-- `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。UDP/TCP 协议层会使用此地址建立连接而不是从 `addr` 中得到的地址。
-  - 设定该参数仍可手动指定其 IP 地址，然后免去解析域名的格外消耗。
-  - 只影响 UDP/TCP 协议层，不影响 TLS 的 SNI 和 HTTP 的 Host 头等。
-- `socks5`: socks5 服务器地址。格式 `host:port`。暂不支持用户名密码认证。不支持 UDP 和启用了 HTTP3 的 DoH 协议。
+- `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。使用此地址建立连接而不是从 `addr` 中得到的地址。
+  - 如果服务器必需要域名地址(必需要 SNI 或 Host 头)，该参数可手动指定服务器的 IP 地址，
+- `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。不支持 UDP 和启用了 HTTP3 的 DoH 协议。
 - `trusted`: 是否是可信服务器。
   - 可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL，不会滥用 NXDOMAIN 之类的错误应答。和服务器有没有污染没有关系。
   - 第一个服务器默认是可信服务器且不可修改。其余默认不可信。
@@ -374,18 +374,14 @@ args:
   - 该参数未来(HTTP/3普及?，几年之后?)可能会变。
 - `max_conns`： 默认: 1。
   - UDP 协议时该参数控制收发数据包使用的套接字数。一般没必要改。
-  - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。如果新请求没有空闲连接可用但能建立新连接(未到最大连接数上限)，本插件就会去建立新连接，否则随机将请求分发至已有连接。小流量场景调大 `max_conns` 可能会影响连接复用的效率。大流量服务器可能需要调高该值将流量分散，避免达到服务端的单条连接并发请求上限。注意: 由于服务端和客户端没有方法协商这个上限值，所以服务端的一般做法是达到上限后新请求放入一个队列不会立即处理(会导致请求延时增加)或直接关闭连接(连接内所有请求全部失败)。
+  - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。如果新请求没有空闲连接可用但能建立新连接(未到最大连接数上限)，本插件就会去建立新连接，否则随机将请求分发至已有连接。小流量场景调大 `max_conns` 可能会影响连接复用的效率。大流量服务器可能需要调高该值将流量分散，避免达到服务端的单条连接并发请求上限。
   - DoH 协议时该参数控制 HTTP/1 和 HTTP/2 的最大连接数。大流量服务器可能需要调高该值将流量分散，避免连接达到服务端的上限。如果所有连接都达到了上限，并且连接数达到了 `max_conns` 上限，后续请求会在本地被阻塞。
 - `insecure_skip_verify`: 禁用 TLS 服务器证书验证。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
-**使用域名地址时注意:**
-
-`fast_forward` 没有 bootstrap。会让系统去解析域名地址。所以当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。
-
 **UDP 协议一些补充:**
 
-支持 TCP fallback。如果插件收到了"被截断的"(truncated)的 UDP 报文，会用 TCP 重试，然后打印一条警告 `truncated udp msg received, retrying tcp`。看见太多该警告请考虑换其他协议。
+UDP 协议支持 TCP fallback。UDP 协议的数据包有大小限制，如果应答数据量过大会被截断(truncated)。如果插件收到了被截断的的 UDP 应答，会用 TCP 重试，然后打印一条警告 `truncated udp msg received, retrying tcp`。看见太多该警告请考虑换其他协议。
 
 Tips: 因为本插件的其他协议都有连接复用的能力，延时可以和 UDP 一样低，没有 UDP 的包大小限制，还有快速重传机制(出现丢包会根据线路延时进行快速重传，而 UDP 协议需要客户端等待超时然后再次请求)。因此不一定非要用 UDP 协议。
 
@@ -394,9 +390,7 @@ Tips: 因为本插件的其他协议都有连接复用的能力，延时可以�
 `fast_forward` 的两种连接复用模式。
 
 - 非 pipeline 模式(兼容模式)。满足早期的 RFC 1023 标准。所有服务器都支持。连接会重复使用。一条连接一次只能处理一个请求。如果有多个请求并发就会建立多个连接。
-- pipeline 模式。满足新标准 RFC 7766。可以用一个连接承载所有请求。效率更高。现在大多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新的 pipeline 模式。如果服务器支持则应优先使用这个模式。
-
-pipeline 模式必需要服务器支持。如果服务器不支持则转发性能会严重下降，而且大概率不会有报错提醒。
+- pipeline 模式。满足新标准 RFC 7766。可以用一个连接承载所有请求。性能更好延时更低效率更高。现在大多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新的 pipeline 模式。如果服务器支持则应优先使用这个模式。
 
 mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持时间和是否支持 pipeline 模式。可作为参数 `idle_timeout`，`enable_pipeline` 的参考。
 
@@ -410,11 +404,11 @@ mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持�
 curl --http3 https://cloudflare-dns.com
 ```
 
-已知 Cloudflare `https://cloudflare-dns.com/dns-query` 和 Google `https://google.dns/dns-query` 现已支持 HTTP3。可做参考。
+已知 Cloudflare `https://cloudflare-dns.com/dns-query` 和 Google `https://dns.google/dns-query` 现已支持 HTTP3。可做参考。
 
 ### forward
 
-这个插件直接调用了 AdguardHome 的请求模块 [AdguardTeam/dnsproxy/upstream](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。
+这个插件直接调用了 AdguardHome 的请求模块 [dnsproxy](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。
 
 初始化参数说明:
 
@@ -459,6 +453,8 @@ args:
 - DoH: `https://dns.google/dns-query`
 - DoQ: `quic://dns.adguard.com`
 - DNS stamp: `sdns://...` 详见 [dnscrypt.info](https://dnscrypt.info/stamps-specifications)
+
+更多说明详见 [dnsproxy 的 README](https://github.com/AdguardTeam/dnsproxy)。
 
 <details><summary>Linux 上使用 DoQ 出现<code>failed to sufficiently increase receive buffer size</code> 报错的解决办法</summary><br>
 
