@@ -388,11 +388,11 @@ Tips: 因为本插件的其他协议都有连接复用的能力，延时可以�
 
 **关于 UDPME 协议:**
 
-实验性功能，使用条件特殊，不保证稳定性和可用性。
+UDPME 借助 EDNS0 过滤掉有问题的 UDP 报文。实验性功能，使用条件特殊，不保证稳定性和可用性。
 
-UDPME = UDP must have EDNS0。其实就是 UDP 协议。但是要求服务器必需支持 EDNS0。
+UDPME = UDP must have EDNS0。其实还是 UDP 协议。但是要求服务器必需支持 EDNS0。
 
-原理: UDPME 会发送带 EDNS0 的请求报文，然后过滤掉没有 EDNS0 的应答报文。如果服务器支持 EDNS0，则会回应 EDNS0。过滤掉没有 EDNS0 报文可以过滤掉某些有问题的(假的)回应。
+原理: UDPME 会发送带 EDNS0 的请求报文，然后过滤掉没有 EDNS0 的应答报文。如果服务器支持 EDNS0，则会回应 EDNS0。因此过滤掉没有 EDNS0 报文可以过滤掉某些有问题的(假的)回应。
 
 <details><summary>使用 dig 测试服务器是否支持 EDNS0</summary><br>
 
