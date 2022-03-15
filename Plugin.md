@@ -353,8 +353,9 @@ args:
   ca: [ ]
 ```
 
-- `addr` 必需。服务器地址。支持四种协议。省略 scheme 默认为 UDP 协议。省略端口号会使用协议的默认值。格式示例:
+- `addr` 必需。服务器地址。省略 scheme 默认为 UDP 协议。省略端口号会使用协议的默认值。格式示例:
   - UDP: `8.8.8.8`, `208.67.222.222:443`
+  - UDPME(v3.5.1+)(实验性): `udpme://8.8.8.8`
   - TCP: `tcp://8.8.8.8`
   - DoT (RFC7858): `tls://dns.google`，`tls://8.8.8.8:853`
   - DoH (RFC8484 GET): `https://dns.google/dns-query`， `https://8.8.8.8/dns-query`
@@ -384,6 +385,43 @@ args:
 UDP 协议支持 TCP fallback。UDP 协议的数据包有大小限制，如果应答数据量过大会被截断(truncated)。如果插件收到了被截断的的 UDP 应答，会用 TCP 重试，然后打印一条警告 `truncated udp msg received, retrying tcp`。看见太多该警告请考虑换其他协议。
 
 Tips: 因为本插件的其他协议都有连接复用的能力，延时可以和 UDP 一样低，没有 UDP 的包大小限制，还有快速重传机制(出现丢包会根据线路延时进行快速重传，而 UDP 协议需要客户端等待超时然后再次请求)。因此不一定非要用 UDP 协议。
+
+**关于 UDPME 协议:**
+
+实验性功能，使用条件特殊，不保证稳定性和可用性。
+
+UDPME = UDP must have EDNS0。其实就是 UDP 协议。但是要求服务器必需支持 EDNS0。
+
+原理: UDPME 会发送带 EDNS0 的请求报文，然后过滤掉没有 EDNS0 的应答报文。如果服务器支持 EDNS0，则会回应 EDNS0。过滤掉没有 EDNS0 报文可以过滤掉某些有问题的(假的)回应。
+
+<details><summary>使用 dig 测试服务器是否支持 EDNS0</summary><br>
+
+```txt
+> dig +edns cloudflare.com @8.8.8.8
+
+; <<>> DiG 9.16.1-Ubuntu <<>> +edns cloudflare.com @8.8.8.8
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 2173
+;; flags: qr rd ra ad; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 512    <------ 应答中包含 EDNS
+;; QUESTION SECTION:
+;cloudflare.com.			IN	A
+
+;; ANSWER SECTION:
+cloudflare.com.		300	IN	A	104.16.132.229
+cloudflare.com.		300	IN	A	104.16.133.229
+
+;; Query time: 7 msec
+;; SERVER: 8.8.8.8#53(8.8.8.8)
+;; WHEN: Tue Mar 15 01:42:53 UTC 2022
+;; MSG SIZE  rcvd: 75
+
+```
+
+</details>
 
 **TCP/DoT 连接复用一些补充:**
 
