@@ -394,6 +394,8 @@ UDPME = UDP must have EDNS0。其实还是 UDP 协议。但是要求服务器必
 
 原理: UDPME 会发送带 EDNS0 的请求报文，然后过滤掉没有 EDNS0 的应答报文。如果服务器支持 EDNS0，则会回应 EDNS0。因此过滤掉没有 EDNS0 报文可以过滤掉某些有问题的(假的)回应。
 
+UDPME 上游默认是不可信的，即使是作为第一个上游。如有需要，需手动设定 `trusted: true`。
+
 <details><summary>使用 dig 测试服务器是否支持 EDNS0</summary><br>
 
 ```txt
