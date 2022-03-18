@@ -189,13 +189,14 @@ args:
                            # RFC 8767 的建议值 86400（1天）~ 259200（3天）
   lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
 
-  cache_everything: false  # cache 默认只缓存有且只有一个 Question 的请求(简单请求)的应答。启用后可强制
-                           # 缓存所有请求的应答。
-                           # 注意: 基本上所有客户端(各种系统，软件)都只会发送简单请求。一般情况没必要启用
-                           # 这个选项。除非下游有大量 DNS 转发器请求里附加了 EDNS0 等格外记录导致缓存命中
-                           # 率过低。这个选项会简单粗暴的将完整的请求作为 key，不管请求里包含什么记录。某
-                           # 些记录，比如大量的 EDNS0 COOKIE 和 PADDING，可能会大幅降低缓存命中率。mosdns
-                           # 没有能力单独处理各种 DNS 记录。如果需要功能更精细完整的 cache，请用专业软件，
+  cache_everything: false  # cache 默认只缓存有且只有一个 Question 的请求(简单请求)的应答。启用后可强制缓存
+                           # 所有请求的应答。请求的状态以运行到 cache 时为准。比如一个简单请求在 cache 后被
+                           # 插入格外信息，不会影响 cache 缓存这个请求，也不会影响 cache 后续查找这个简单请求。
+                           # 注: 基本上所有客户端(各种系统，软件)都只会发送简单请求。一般情况没必要启用
+                           # 这个选项。除非下游有大量 DNS 转发器请求里附加了 DNS 扩展协议 EDNS0 等格外记录导
+                           # 致缓存命中率过低。这个选项会简单粗暴的将完整的请求作为 key，不管请求里包含什么记
+                           # 录。某些记录，比如大量的 EDNS0 COOKIE 和 PADDING，可能会大幅降低缓存命中率。
+                           # mosdns 没有能力单独处理各种 DNS 记录。如果需要功能更精细完整的 cache，请用专业软件，
                            # 比如 unbound。
 ```
 
@@ -360,9 +361,9 @@ args:
   - DoT (RFC7858): `tls://dns.google`，`tls://8.8.8.8:853`
   - DoH (RFC8484 GET): `https://dns.google/dns-query`， `https://8.8.8.8/dns-query`
   - 地址包含域名时请注意: 当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。因为 `fast_forward` 没有 bootstrap，会让系统去解析域名地址。
-  - Tips: 优先使用 IP 地址。因为如果包含域名，解析这个域名会有格外性能和时间上的消耗。
+  - 用 IP 地址会比用域名地址快一点，因为不用解析那个域名。DNS 服务器 IP 地址基本上永远不会换。
 - `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。使用此地址建立连接而不是从 `addr` 中得到的地址。
-  - 如果服务器必需要域名地址(必需要 SNI 或 Host 头)，该参数可手动指定服务器的 IP 地址，
+  - 如果服务器必需要域名地址(必需要 SNI 或 Host 头)，该参数仍可手动指定服务器的 IP 地址。
 - `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。不支持 UDP 和启用了 HTTP3 的 DoH 协议。
 - `trusted`: 是否是可信服务器。
   - 可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL，不会滥用 NXDOMAIN 之类的错误应答。和服务器有没有污染没有关系。
@@ -371,8 +372,7 @@ args:
   - DoH 的连接复用有 HTTP。TCP/DoT 的连接复用是 RFC 标准。
 - `enable_pipeline`: TCP/DoT 使用 RFC 7766 的 pipeline 连接复用模式。要服务器支持。
 - `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3(HTTP + QUIC)。要服务器支持。
-  - 注意: 这个协议仍然是 DoH，不是那个草案 DNS over QUIC。只需 DoH 服务器 HTTP 端支持 HTTP/3 即可。
-  - 该参数未来(HTTP/3普及?，几年之后?)可能会变。
+  - 注意: 这个协议仍然是标准的 DoH，不是那个草案 DNS over QUIC。只需 DoH 服务器 HTTP 端支持 HTTP/3 即可。
 - `max_conns`： 默认: 1。
   - UDP 协议时该参数控制收发数据包使用的套接字数。一般没必要改。
   - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。如果新请求没有空闲连接可用但能建立新连接(未到最大连接数上限)，本插件就会去建立新连接，否则随机将请求分发至已有连接。小流量场景调大 `max_conns` 可能会影响连接复用的效率。大流量服务器可能需要调高该值将流量分散，避免达到服务端的单条连接并发请求上限。
@@ -382,17 +382,17 @@ args:
 
 **UDP 协议一些补充:**
 
-UDP 协议支持 TCP fallback。UDP 协议的数据包有大小限制，如果应答数据量过大会被截断(truncated)。如果插件收到了被截断的的 UDP 应答，会用 TCP 重试，然后打印一条警告 `truncated udp msg received, retrying tcp`。看见太多该警告请考虑换其他协议。
+UDP 协议支持 TCP fallback。如果插件收到了被截断的的 UDP 应答(因为 UDP 数据包有大小限制)，会用 TCP 重试，然后打印一条警告 `truncated udp msg received, retrying tcp`。看见太多该警告请考虑换其他协议。
 
 Tips: 因为本插件的其他协议都有连接复用的能力，延时可以和 UDP 一样低，没有 UDP 的包大小限制，还有快速重传机制(出现丢包会根据线路延时进行快速重传，而 UDP 协议需要客户端等待超时然后再次请求)。因此不一定非要用 UDP 协议。
 
 **关于 UDPME 协议:**
 
-UDPME 借助 EDNS0 过滤掉有问题的 UDP 报文。实验性功能，使用条件特殊，不保证稳定性和可用性。
+UDPME 能借助 EDNS0 过滤掉有问题的 UDP 报文。实验性功能，使用条件特殊，不保证稳定性和可用性。
 
 UDPME = UDP must have EDNS0。其实还是 UDP 协议。但是要求服务器必需支持 EDNS0。
 
-原理: UDPME 会发送带 EDNS0 的请求报文，然后过滤掉没有 EDNS0 的应答报文。如果服务器支持 EDNS0，则会回应 EDNS0。因此过滤掉没有 EDNS0 报文可以过滤掉某些有问题的(假的)回应。
+原理: UDPME 会发送带 EDNS0 的请求报文，然后过滤掉没有 EDNS0 的应答报文。如果服务器支持 EDNS0，则会回应 EDNS0。因此过滤掉没有 EDNS0 报文可以过滤掉某些有问题的回应。
 
 UDPME 上游默认是不可信的，即使是作为第一个上游。如有需要，需手动设定 `trusted: true`。
 
@@ -408,7 +408,7 @@ UDPME 上游默认是不可信的，即使是作为第一个上游。如有需�
 ;; flags: qr rd ra ad; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
 
 ;; OPT PSEUDOSECTION:
-; EDNS: version: 0, flags:; udp: 512    <------ 应答中包含 EDNS
+; EDNS: version: 0, flags:; udp: 512   <-- 支持 EDNS0 的服务器应答中会包含这行
 ;; QUESTION SECTION:
 ;cloudflare.com.			IN	A
 
@@ -434,9 +434,7 @@ cloudflare.com.		300	IN	A	104.16.133.229
 
 mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持时间和是否支持 pipeline 模式。可作为参数 `idle_timeout`，`enable_pipeline` 的参考。
 
-**测试 DoH 是否支持 HTTP3:**
-
-最简单方法: Google 搜 `http3 test`，有可以在线 HTTP3 测试的网站。
+<details><summary>测试 DoH 是否支持 HTTP3</summary><br>
 
 本地测试: curl 7.66.0 版本以上可以
 
@@ -444,7 +442,11 @@ mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持�
 curl --http3 https://cloudflare-dns.com
 ```
 
+或者 Google 搜 `http3 test`，有可以在线 HTTP3 测试的网站。不一定能反应本地的真实情况。
+
 已知 Cloudflare `https://cloudflare-dns.com/dns-query` 和 Google `https://dns.google/dns-query` 现已支持 HTTP3。可做参考。
+
+</details>
 
 ### forward
 
@@ -460,7 +462,7 @@ args:
   upstream:
     - addr: 'https://dns.google/dns-query' # 必需。服务器地址。
       ip_addr:  # 当服务器地址为域名时，手动指定服务器的 IP 地址。可以配置多个。
-                # 如果配置了，则不会使用 bootstrap 服务器。
+                # 如果配置了，则不会使用 bootstrap 服务器。会按顺序尝试连接配置的 IP。
         - '8.8.8.8'
         - '2001:4860:4860::8888'
       trusted: true # 是否是可信服务器。mosdns 的移植功能，说明详见 `fast_forward` 插件。
