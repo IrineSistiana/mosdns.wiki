@@ -221,6 +221,10 @@ plugin:
 
 </details>
 
+更多示例:
+
+- [多线路(多国)分流](https://github.com/IrineSistiana/mosdns/discussions/323#discussioncomment-2428749)
+
 ## 配置文件模板生成
 
 **注意: 使用该功能会执行任意代码，请注意安全问题。**
