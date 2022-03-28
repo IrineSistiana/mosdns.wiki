@@ -367,10 +367,11 @@ args:
 - `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以强行禁用 TCP/DoT 连接复用。
 - `enable_pipeline`: TCP/DoT 使用 RFC 7766 的 pipeline 连接复用模式。要服务器支持。
 - `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3(HTTP + QUIC)。要服务器支持。
-- `max_conns`： 默认: 1。如果观察到性能瓶颈(大概率是因为服务端的限制)则需调高该值。
+- `max_conns`： 默认: 1。
   - UDP 协议时该参数控制收发数据包使用的套接字数。
   - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。
   - DoH 协议时该参数控制 HTTP/1 和 HTTP/2 的最大连接数。
+  - 大流量的服务器如果观察到性能瓶颈(大概率是因为服务端的限制)，调高该值可能会有帮助。
 - `insecure_skip_verify`: 禁用 TLS 服务器证书验证。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
