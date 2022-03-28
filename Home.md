@@ -64,8 +64,6 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 自带插件详细说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
 
-[mosdns 外围插件库](https://github.com/IrineSistiana/mosdns-plugin)，里面还有第三方或用途特殊的插件。
-
 还可以添加自己编写的插件到 mosdns 内。详见: [wiki/AddNewPlugin](https://github.com/IrineSistiana/mosdns/wiki/AddNewPlugin)
 
 ## 如何配置
@@ -80,7 +78,7 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 ### Docker
 
-Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `linux/arm/v7`, `linux/arm64` 的镜像。基于 `alpine:latest`，镜像大小约 8M。详见: [Docker hub](https://hub.docker.com/r/irinesistiana/mosdns)。
+Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `linux/arm/v7`, `linux/arm64` 的镜像。基于 `alpine`，详见: [Docker hub](https://hub.docker.com/r/irinesistiana/mosdns)。
 
 ### Windows 一键脚本安装教程
 
@@ -180,14 +178,7 @@ Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `
 
 ### [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)
 
-没什么特殊需求，只想 DNS 分流，不想折腾？
-
-配置 mosdns-cn 只需三分钟，可以命令行一键安装自启，开箱即用不存在折腾。适用于没什么特殊需求的终端设备，比如 PC，自用路由器等。
-
-- 可作为简单转发器使用。支持 UDP/TCP/DoT/DoH。
-- 也可以本地/远程 DNS 分流。内置了优先域名分流然后 IP 分流策略。
-- 基于 mosdns 的插件构建，会随 mosdns 更新。
-  - 支持 v2ray 数据，极快匹配速度，lazy cache, 外部 redis cache，hosts, 修改应答的 TTL，广告屏蔽，socks5，连接复用低延时，...
+mosdns-cn 没有繁琐的配置，内置域名 & IP 双分流策略，只需用户提供上游服务器地址和分流用的域名 IP 表，即可实现的本地/远程域名分流。也可以不分流，作为一个 DNS 转发器使用。
 
 ### [cfdohpw](https://github.com/IrineSistiana/cfdohpw)
 
