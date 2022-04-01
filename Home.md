@@ -1,19 +1,14 @@
 # mosdns
 
-版本: v3.5.1
+版本: v3.6.0
 
-[历史版本](https://github.com/IrineSistiana/mosdns/wiki/Home/_history)
+[历史版本 wiki](https://github.com/IrineSistiana/mosdns/wiki/Home/_history)
 
 - [mosdns](#mosdns)
   - [功能概述](#功能概述)
   - [插件概述](#插件概述)
   - [如何配置](#如何配置)
-  - [使用](#使用)
-    - [命令行一键安装成系统服务(多平台通用)](#命令行一键安装成系统服务多平台通用)
-    - [Docker](#docker)
-    - [Windows 一键脚本安装教程](#windows-一键脚本安装教程)
-    - [Openwrt 安装通用教程](#openwrt-安装通用教程)
-    - [其他](#其他)
+  - [如何使用](#如何使用)
   - [命令帮助](#命令帮助)
   - [其他项目](#其他项目)
     - [mosdns-cn](#mosdns-cn)
@@ -29,38 +24,27 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 以下是自带插件的功能:
 
-- 服务器插件:
-  - `server`: 启动 DNS 服务器。支持四种协议 UDP/TCP/DoT/DoH。
-- 匹配器插件:
-  - `query_matcher`: 可以匹配请求的来源 IP，ECS IP，域名，QTYPE 和 QCLASS。
-  - `response_matcher`: 可以匹配应答的 RCODE，CNAME 域名，A 和 AAAA 的 IP。
-  - 域名和 IP 数据不和配置文件耦合，支持从独立文本文件载入。通用格式(域名就是域名，IP 就是 IP，一行一条)。
-  - 支持直接从 v2ray 数据文件载入域名规则和 IP。支持 v2ray 所有匹配规则。
-- 可执行插件:
-  - 转发请求至上游服务器
-    - `forward`: 调用了 AdguardHome 的请求模块。支持 bootstrap，最快 IP 模式，DNSCrypt，DoQ。
-    - `fast_forward`: 自带模块，所有协议均支持连接复用。支持 Socks5 代理。支持 DoH3。
-    - 均支持 UDP/TCP/DoT/DoH 协议。
-  - 常用功能
-    - `cache`: 可以缓存应答。
-      - 支持使用 Redis 作为外部缓存。可以实现重启程序不会丢缓存。
-      - 支持 lazy cache 机制，先返回已过期的应答，然后再去请求上游。可以优化糟糕网络环境下的应答响应时间。
-    - `_single_flight`: 可以合并(不是丢弃)下游的重复请求，减少上游转发量。
-    - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。会自动判断域名是否是双栈域名，然后屏蔽，不会影响纯 IPv6/4 域名。
-    - `ecs`: 可以在请求上附加 ECS。ECS 可以自动使用客户的 IP 地址，也可以使用预设地址。支持自定义地址掩码长度。
-    - `hosts`: 为域名设定 IP。支持单域名设定多 IP。域名支持正则匹配等多种匹配模式。
-    - `blackhole`: 可以丢弃应答。可以生成空应答。也可以生成包含特定 IP 应答(这个功能在其他软件可能叫重定向或 `fake ip`)。
-      - 和匹配器插件搭配即可自由的屏蔽/重定向任何请求，比如 IPv6，广告域名等。
-    - `ttl`: 修改应答的 TTL。
-  - 动态路由
-    - `ipset`: 将应答 IP 写入 ipset hash:net 类型的表。
-    - `nftset`: 将应答 IP 写入 nftables set。支持 interval flag。
-    - 均使用 netlink 直接与内核通信，不依靠 ipset/nft 命令，大流量没有性能问题。
-  - 其他
-    - `arbitrary`: 面向高级用户。可以手动构建包含任意记录的应答。
-    - `bufsize`: 可以修改请求的 EDNS0 的 UDP 负载大小。防止 UDP 碎片。
-    - `padding`: 可以将 DNS 报文填充至固定长度，防止流量分析。
-    - `redirect`: 可以替换(重定向)请求的域名。请求域名 A，但返回域名 B 的记录。
+- 服务器:
+  - `server`: 启动 DNS 服务器。
+- 匹配器:
+  - `query_matcher`: 匹配请求的特性。域名，类型，来源 IP 等。
+  - `response_matcher`: 匹配应答的特性。应答 IP，CNAME 等。
+- 常用功能:
+  - `forward/fast_forward`: 转发请求至其他(递归)服务器。
+  - `cache`: 缓存应答。支持 redis 外部缓存。
+  - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。会自动判断域名是否是双栈域名，不影响纯 IPv6/4 域名。
+  - `ecs`: 在请求上附加 ECS。
+  - `hosts`: 为域名设定 IP。
+  - `blackhole`: 屏蔽请求。能丢弃应答，生成空应答，或者生成包含特定 IP 应答。
+  - `ttl`: 修改应答的 TTL。
+  - `_single_flight`: 合并下游的重复请求，减少上游转发量。
+  - `redirect`: 替换(重定向)请求的域名。请求域名 A，但返回域名 B 的记录。
+  - `padding`: 填充 DNS 报文至固定长度，防止流量分析。
+  - `bufsize`: 修改请求的 EDNS0 的 UDP Size。防止 UDP 碎片。
+  - `arbitrary`: 面向高级用户。可以手动构建包含任意记录的应答。
+- 动态路由
+  - `ipset`: 将应答 IP 写入 ipset。
+  - `nftset`: 将应答 IP 写入 nftables。
 
 自带插件详细说明在: [wiki/Plugin](https://github.com/IrineSistiana/mosdns/wiki/Plugin)
 
@@ -70,71 +54,11 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 配置说明和示例，详见: [wiki/Configuration](https://github.com/IrineSistiana/mosdns/wiki/Configuration)
 
-## 使用
+## 如何使用
 
-### 命令行一键安装成系统服务(多平台通用)
+mosdns 只有一个二进制文件，命令行运行即可。
 
-在 `Windows XP+, Linux/(systemd | Upstart | SysV), and OSX/Launchd` 平台。可以使用 `mosdns -s install -c config.yaml` 命令一键将 mosdns 安装至系统服务。`-s` 用法详见下文[命令帮助](#命令帮助)。
-
-### Docker
-
-Docker 可以 `docker pull irinesistiana/mosdns`，目前提供 `linux/amd64`, `linux/arm/v7`, `linux/arm64` 的镜像。基于 `alpine`，详见: [Docker hub](https://hub.docker.com/r/irinesistiana/mosdns)。
-
-### Windows 一键脚本安装教程
-
-1. 下载 release 预编译包，并将里面所有文件解压。
-2. 准备好配置文件 `config.yaml` 和相关资源文件(如果有)，和 `mosdns.exe` 放在同一目录。
-3. 以管理员权限运行 `service_control.bat`。按提示安装。
-4. 将系统 DNS 服务器的地址设成 mosdns 的监听地址。推荐使用 [YogaDNS](https://yogadns.com/)，免费易用但非开源。
-
-### Openwrt 安装通用教程
-
-注: 由于 Openwrt 存在大量定制版并且网络环境较复杂，建议有条件的用户优先使用 Docker。
-
-以下教程可将 mosdns 放在 Openwrt 并且跟随系统自启，然后让 mosdns 处理路由以及下游设备的 DNS 请求。无需任何依赖，理论上适用于所有 OpenWrt 19.07/21.02。
-
-1. 将这个脚本 [mosdns-init-openwrt](https://github.com/IrineSistiana/mosdns/blob/master/scripts/openwrt/mosdns-init-openwrt) 下载并保存，放在 OpenWrt 的 `/etc/init.d/`。
-2. 下载 release 预编译包，并将里面所有文件解压。
-3. 将 `mosdns` 程序放在 Openwrt 的 `/usr/bin/`。
-4. 将配置文件和资源文件等放在 Openwrt 的 `/etc/mosdns/`。
-5. 将配置文件中 mosdns 的监听地址设为为 `:5353`。
-6. 启动 mosdns。
-
-    ```bash
-    chmod 755 /usr/bin/mosdns
-    chmod 755 /etc/init.d/mosdns-init-openwrt
-    /etc/init.d/mosdns-init-openwrt enable
-    /etc/init.d/mosdns-init-openwrt start
-    ```
-
-7. 修改 dnsmasq 设置。
-
-    ```bash
-    # 不让 dnsmasq 使用其他接口(运营商，上游)下发的 DNS 服务器。避免 DNS 泄漏。
-    uci set dhcp.@dnsmasq[0].noresolv='1'
-    # 可选。禁用 dnsmasq 的 cache。如果 mosdns 启用了 cache 的话。
-    uci set dhcp.@dnsmasq[0].cachesize='0'
-    # 让 dnsmasq 把 mosdns 作为唯一上游。
-    uci set dhcp.@dnsmasq[0].server='127.0.0.1#5353'
-
-    # 提交修改。重启 dnsmasq。
-    uci commit dhcp
-    /etc/init.d/dnsmasq restart
-    ```
-
-8. (可选) 修改 `/etc/sysupgrade.conf` 确保系统更新后 mosdns 自身和其设置会被保留。避免系统更新后需重装 mosdns。
-
-    ```bash
-    echo /etc/init.d/mosdns-init-openwrt >> /etc/sysupgrade.conf
-    echo /usr/bin/mosdns >> /etc/sysupgrade.conf
-    echo /etc/mosdns/ >> /etc/sysupgrade.conf
-    ```
-
-### 其他
-
-其他平台使用教程待补充。
-
-如果您有原创的教程希望分享，欢迎提交 issue。
+一些平台的使用教程(实现自启动等)在 [这里](HowToUse.md)
 
 ## 命令帮助
 
