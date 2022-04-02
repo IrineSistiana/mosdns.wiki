@@ -58,7 +58,7 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 
 mosdns 只有一个二进制文件，命令行运行即可。
 
-一些平台的使用教程(实现自启动等)在 [这里](HowToUse.md)
+一些平台的使用教程(实现自启动等)在 [这里](https://github.com/IrineSistiana/mosdns/wiki/HowToUse)
 
 ## 命令帮助
 
@@ -85,12 +85,12 @@ mosdns 只有一个二进制文件，命令行运行即可。
 
 -probe-server-timeout [protocol://ip:port]
     探测服务器是否支持连接复用，以及其空连接保持时间。支持 tcp 和 tls 服务器。
-    e.g. -probe-server-timeout tcp://223.5.5.5:53
-    e.g. -probe-server-timeout tls://223.5.5.5:853
+    e.g. -probe-server-timeout tcp://8.8.8.8:53
+    e.g. -probe-server-timeout tls://8.8.8.8:853
     支持基本连接复用会显示 "√ basic connection reuse test passed"。
     支持 RFC7766 pipeline 乱序应答会显示 "√ out-of-order pipeline test passed"。
-    pipeline 乱序应答测试需要运气，如果显示 "? test finished, no out-of-order responses"。则
-    表明本次测试没有收到乱序应答。建议多测试几次。如果几次测试都一样，则服务器应该不支持乱序 pipeline。
+    如果显示 "? test finished, no out-of-order responses"。则表明本次测试没有
+    收到乱序应答。建议多测试几次。如果几次测试都一样，则服务器应该不支持乱序 pipeline。
 
 -conv-v2ray-domain/ip-dat string
     转换 v2ray 数据文件成文本文件。如果不指明类别，则所有类别都会被转换。
@@ -102,7 +102,7 @@ mosdns 只有一个二进制文件，命令行运行即可。
 
 ### [mosdns-cn](https://github.com/IrineSistiana/mosdns-cn)
 
-mosdns-cn 没有繁琐的配置，内置域名 & IP 双分流策略，只需用户提供上游服务器地址和分流用的域名 IP 表，即可实现的本地/远程域名分流。也可以不分流，作为一个 DNS 转发器使用。
+简单易用 DNS 转发/分流器。内置域名 & IP 双分流策略，只需用户提供上游服务器地址和分流用的域名 IP 表，即可实现的本地/远程域名分流。也可以不分流，作为 DNS 转发器使用。
 
 ### [cfdohpw](https://github.com/IrineSistiana/cfdohpw)
 

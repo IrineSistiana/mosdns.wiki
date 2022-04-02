@@ -27,7 +27,7 @@
     - [redirect 替换请求的域名 (实验性)](#redirect-替换请求的域名-实验性)
     - [sleep 延时执行](#sleep-延时执行)
 - [服务插件](#服务插件)
-  - [server 启动 DNS/DoT/DoH 服务器](#server-启动-dnsdotdoh-服务器)
+  - [server 启动服务器](#server-启动服务器)
 - [匹配器插件](#匹配器插件)
   - [query_matcher 匹配请求的特征](#query_matcher-匹配请求的特征)
   - [response_matcher 匹配应答的特征](#response_matcher-匹配应答的特征)
@@ -372,8 +372,7 @@ args:
       max_conns: 1
       insecure_skip_verify: false
     - addr: 'tcp://8.8.8.8'
-      idle_timeout: 10
-      trusted: true
+      enable_pipeline: true
 
   timeout: 5
   ca: [ ]
@@ -381,87 +380,40 @@ args:
 
 - `addr` 必需。服务器地址。省略 scheme 默认为 UDP 协议。省略端口号会使用协议的默认值。格式示例:
   - UDP: `8.8.8.8`, `208.67.222.222:443`
-  - UDPME(v3.5.1+)(实验性): `udpme://8.8.8.8`
   - TCP: `tcp://8.8.8.8`
   - DoT (RFC7858): `tls://dns.google`，`tls://8.8.8.8:853`
   - DoH (RFC8484 GET): `https://dns.google/dns-query`， `https://8.8.8.8/dns-query`
+  - UDPME(v3.5.1+)(实验性): `udpme://8.8.8.8`
   - 地址包含域名时请注意: `fast_forward` 会让系统去解析域名地址。当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。
-  - 用 IP 地址会比用域名地址快一点，因为不用解析那个域名。DNS 服务器 IP 地址基本上永远不会换。
+  - Tips: 用 IP 地址会比用域名地址快一点，因为每次建立连接不用解析那个域名。DNS 服务器 IP 地址基本上永远不会换。
 - `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。使用此地址建立连接而不是从 `addr` 中得到的地址。如果服务器必需要域名地址(必需要 SNI 或 Host 头)，该参数仍可手动指定服务器的 IP 地址。
 - `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。不支持 UDP 和启用了 HTTP3 的 DoH 协议。
 - `trusted`: 是否是可信服务器。可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL 之类的错误应答。第一个服务器一定是可信服务器且不可修改。其余默认不可信。
 - `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以强行禁用 TCP/DoT 连接复用。
-- `enable_pipeline`: TCP/DoT 使用 RFC 7766 的 pipeline 连接复用模式。要服务器支持。
-- `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3(HTTP + QUIC)。要服务器支持。
+- `enable_pipeline`: TCP/DoT 使用 pipeline 连接复用模式。要服务器支持。
+  - 2016 年的新标准 RFC 7766 提出了 pipeline 模式，优化了古董级(1987 年)的 RFC 1023 标准。服务器和客户端之间可以用一条连接处理所有请求。性能更好延时更低效率更高，连接利用率无限接近 100%。现在多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新模式。如果服务器支持则应优先使用这个模式，老 RFC 1023 标准的连接利用率不高。启用前务必用 mosdns 自带的命令测试服务器的是否支持 pipeline 模式，避免遇到玄学问题。
+- `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3。要服务器支持。
+  - 测试服务器是否支持 HTTP/3: Google 搜 `http3 test`，有可以在线 HTTP3 测试的网站，不一定能反应本地的真实情况。本地测试可以用 curl (v7.66+) `curl --http3 https://cloudflare-dns.com` 。
 - `max_conns`： 默认: 1。
   - UDP 协议时该参数控制收发数据包使用的套接字数。
   - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。
   - DoH 协议时该参数控制 HTTP/1 和 HTTP/2 的最大连接数。
-  - 如果观察到性能瓶颈(大概率是因为上游服务器的限制)，调高该值可能会有帮助。
 - `insecure_skip_verify`: 禁用 TLS 服务器证书验证。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
-**关于 UDPME 协议:**
+**关于 UDPME:**
 
-其实是 UDP 协议，但要求服务器必须支持 EDNS0。支持 EDNS0 的服务器回应中会有 EDNS0。如果收到没有 EDNS0 的回应则这个回应有问题，然后会被过滤掉。
+UDPME 是个能过滤掉某些 UDP 假应答的方案。实验性功能。
 
-实验性功能，使用条件特殊，不保证稳定性和可用性。
+本质是 UDP 协议，要求服务器必须支持 EDNS0。支持 EDNS0 的服务器回应中会有 EDNS0。如果收到没有 EDNS0 的回应则这个回应有问题，然后会被过滤掉。
 
 UDPME 上游默认是不可信的，即使是作为第一个上游。如有需要，需手动设定 `trusted: true`。
 
-<details><summary>使用 dig 测试服务器是否支持 EDNS0</summary><br>
-
-```txt
-> dig +edns cloudflare.com @8.8.8.8
-
-; <<>> DiG 9.16.1-Ubuntu <<>> +edns cloudflare.com @8.8.8.8
-;; global options: +cmd
-;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 2173
-;; flags: qr rd ra ad; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
-
-;; OPT PSEUDOSECTION:
-; EDNS: version: 0, flags:; udp: 512   <-- 支持 EDNS0 的服务器应答中会包含这行
-;; QUESTION SECTION:
-;cloudflare.com.			IN	A
-
-;; ANSWER SECTION:
-cloudflare.com.		300	IN	A	104.16.132.229
-cloudflare.com.		300	IN	A	104.16.133.229
-
-;; Query time: 7 msec
-;; SERVER: 8.8.8.8#53(8.8.8.8)
-;; WHEN: Tue Mar 15 01:42:53 UTC 2022
-;; MSG SIZE  rcvd: 75
-
-```
-
-</details>
-
-**关于 TCP/DoT 连接复用:**
-
-TCP/DoT 协议有两种连接复用标准:
-
-- 1987 年的 RFC 1023。一条连接同时只能处理一个请求。如果有多个请求并发就需要建立多个连接。连接利用率不高。现在基本上所有服务器都支持。
-- 2016 年的新标准 RFC 7766。提出了 pipeline 模式。可以用一个连接承载所有请求。性能更好延时更低效率更高。现在大多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新模式。如果服务器支持则应优先使用这个模式。
-
-mosdns 自带一个小工具命令能测试 TCP/DoT 服务器的空连接保持时间和是否支持 pipeline 模式。可作为参数 `idle_timeout`，`enable_pipeline` 的参考。
-
-**测试 DoH 是否支持 HTTP3:**
-
-本地测试可以用 curl (v7.66.0 版本以上)
-
-```bash
-curl --http3 https://cloudflare-dns.com
-```
-
-或者 Google 搜 `http3 test`，有可以在线 HTTP3 测试的网站。不一定能反应本地的真实情况。
-
-已知 Cloudflare `https://cloudflare-dns.com/dns-query` 和 Google `https://dns.google/dns-query` 现已支持 HTTP3。可做参考。
+可以使用 dig 测试服务器是否支持 EDNS0: `dig +edns cloudflare.com @服务器地址` 观察返回是否有一行包含了 `EDNS: version: 0`。
 
 ### forward
 
-这个插件直接调用了 AdguardHome 的请求模块 [dnsproxy](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。
+这个插件由 AdguardHome 的请求模块 [dnsproxy](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream) 强力驱动。
 
 初始化参数说明:
 
@@ -635,7 +587,7 @@ args:
 
 ### padding 填充 DNS 报文至固定长度 (实验性)
 
-使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。能防止流量分析保护隐私(来源: [Google DNS 开发者文档 - 最佳隐私实践](https://developers.google.com/speed/public-dns/docs/doh#privacy_best_practices))。填充 DNS 报文这种操作是有规范的(RFC 7830, 8467)，没有兼容性问题。所有服务器都能接受被填充的请求。Google，Cloudflare 等服务器现在还会主动填充应答。
+使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。能防止流量分析保护隐私(参考: [Google DNS 开发者文档 - 最佳隐私实践](https://developers.google.com/speed/public-dns/docs/doh#privacy_best_practices))。填充 DNS 报文这种操作是有规范的(RFC 7830, 8467)，没有兼容性问题。所有服务器都能接受被填充的请求。Google，Cloudflare 等服务器现在还会主动填充应答。
 
 预定义插件:
 
@@ -684,7 +636,7 @@ args:
 
 # 服务插件
 
-## server 启动 DNS/DoT/DoH 服务器
+## server 启动服务器
 
 初始化参数说明:
 
