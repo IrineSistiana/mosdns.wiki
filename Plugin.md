@@ -371,6 +371,7 @@ args:
       enable_http3: false
       max_conns: 1
       insecure_skip_verify: false
+      so_mark: 0
     - addr: 'tcp://8.8.8.8'
       enable_pipeline: true
 
@@ -381,35 +382,35 @@ args:
 - `addr` 必需。服务器地址。省略 scheme 默认为 UDP 协议。省略端口号会使用协议的默认值。格式示例:
   - UDP: `8.8.8.8`, `208.67.222.222:443`
   - TCP: `tcp://8.8.8.8`
-  - DoT (RFC7858): `tls://dns.google`，`tls://8.8.8.8:853`
-  - DoH (RFC8484 GET): `https://dns.google/dns-query`， `https://8.8.8.8/dns-query`
+  - DoT (RFC7858): `tls://8.8.8.8:853`, `tls://dns.google`
+  - DoH (RFC8484 GET): `https://8.8.8.8/dns-query`, `https://dns.google/dns-query`
   - UDPME(v3.5.1+)(实验性): `udpme://8.8.8.8`
   - 地址包含域名时请注意: `fast_forward` 会让系统去解析域名地址。当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。
-  - Tips: 用 IP 地址会比用域名地址快一点，因为每次建立连接不用解析那个域名。DNS 服务器 IP 地址基本上永远不会换。
-- `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。使用此地址建立连接而不是从 `addr` 中得到的地址。如果服务器必需要域名地址(必需要 SNI 或 Host 头)，该参数仍可手动指定服务器的 IP 地址。
-- `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。不支持 UDP 和启用了 HTTP3 的 DoH 协议。
+  - Tips: 用 IP 地址会比用域名地址快一点，因为每次建立连接不用解析那个域名。这是白给的性能。如果上游服务器不支持 IP 地址直连(必需要 SNI 或 Host 头)，可以手工解析域名的 IP 填入 `dial_addr`，效果一样。DNS 服务器的 IP 地址基本上永远不变。
+- `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。会使用此地址建立连接而不是从 `addr` 中得到的地址。可以是 IP 或域名。启用了 HTTP3 的 DoH 协议暂不支持该设定。
+- `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。UDP 和启用了 HTTP3 的 DoH 协议暂不支持该设定。
 - `trusted`: 是否是可信服务器。可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL 之类的错误应答。第一个服务器一定是可信服务器且不可修改。其余默认不可信。
 - `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以强行禁用 TCP/DoT 连接复用。
 - `enable_pipeline`: TCP/DoT 使用 pipeline 连接复用模式。要服务器支持。
-  - 2016 年的新标准 RFC 7766 提出了 pipeline 模式，优化了古董级(1987 年)的 RFC 1023 标准。服务器和客户端之间可以用一条连接处理所有请求。性能更好延时更低效率更高，连接利用率无限接近 100%。现在多数知名公共 DNS 服务器(比如 Google, Cloudflare)都已支持这种新模式。如果服务器支持则应优先使用这个模式，老 RFC 1023 标准的连接利用率不高。启用前务必用 mosdns 自带的命令测试服务器的是否支持 pipeline 模式，避免遇到玄学问题。
+  - 这是 2016 年新的 RFC 7766 标准提出的连接复用模式，优化了 1987 年的 RFC 1023 标准。服务器和客户端之间可以用一条连接处理所有请求。性能更好延时更低效率更高，连接利用率无限接近 100%。现在多数知名公共 DNS 服务器(比如 Google, Cloudflare)已支持这种新模式。启用前务必用 mosdns 自带的命令测试服务器的是否支持 pipeline 模式，避免遇到玄学问题。
 - `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3。要服务器支持。
   - 测试服务器是否支持 HTTP/3: Google 搜 `http3 test`，有可以在线 HTTP3 测试的网站，不一定能反应本地的真实情况。本地测试可以用 curl (v7.66+) `curl --http3 https://cloudflare-dns.com` 。
+  - DoH3 暂不支持 `socks5`，`dial_addr` 和 `so_mark` 设定。
 - `max_conns`： 默认: 1。
   - UDP 协议时该参数控制收发数据包使用的套接字数。
   - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。
   - DoH 协议时该参数控制 HTTP/1 和 HTTP/2 的最大连接数。
 - `insecure_skip_verify`: 禁用 TLS 服务器证书验证。
+- `so_mark`:(v3.7.0+)(仅 Linux)。设定 SO_MARK。别忘了给 mosdns `CAP_NET_ADMIN` 权限。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
 **关于 UDPME:**
 
-UDPME 是个能过滤掉某些 UDP 假应答的方案。实验性功能。
-
-本质是 UDP 协议，要求服务器必须支持 EDNS0。支持 EDNS0 的服务器回应中会有 EDNS0。如果收到没有 EDNS0 的回应则这个回应有问题，然后会被过滤掉。
+UDPME 是个能过滤掉某些 UDP 假应答的方案。实验性功能。本质是 UDP 协议，但要求服务器必须支持 EDNS0。可以使用 dig 测试 `dig +edns cloudflare.com @服务器地址` 观察返回是否有一行 `EDNS: version: 0` 来确定服务器是否支持 EDNS0。
 
 UDPME 上游默认是不可信的，即使是作为第一个上游。如有需要，需手动设定 `trusted: true`。
 
-可以使用 dig 测试服务器是否支持 EDNS0: `dig +edns cloudflare.com @服务器地址` 观察返回是否有一行包含了 `EDNS: version: 0`。
+原理: UDPME 会发送带 EDNS0 的请求，支持 EDNS0 的服务器回应中也会带 EDNS0。如果收到没有 EDNS0 的回应则这个回应有问题，然后会被过滤掉。
 
 ### forward
 
@@ -444,9 +445,7 @@ args:
 
   timeout: 5          # 请求超时时间，单位: 秒。
   fastest_ip: false   # 最快 IP 模式。测试所有解析到的 IP 的延时，然后仅返回延时最低的。
-                      # (注意: 测试需要等待所有上游返回并且探测 IP 也需要时间，启用这个功能
-                      # 会导致 DNS 响应时间变长。这个功能仅适用于特定网络环境。建议启用前进
-                      # 行实测避免负优化。)
+                      # (谨慎开启，仅适用于特定网络环境，否则就是负优化)
   insecure_skip_verify: false  # 禁用 TLS 身份验证。
 ```
 
