@@ -238,7 +238,7 @@ plugin:
     type: fast_forward
     args:
       upstream:
-        - addr: https://223.5.5.5/dns-query
+        - addr: https://1.12.12.12/dns-query
 
   # 转发请求至远程服务器的插件
   - tag: forward_remote
