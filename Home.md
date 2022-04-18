@@ -13,12 +13,13 @@
   - [其他项目](#其他项目)
     - [mosdns-cn](#mosdns-cn)
     - [cfdohpw](#cfdohpw)
+    - [udpme](#udpme)
 
 ---
 
 ## 功能概述
 
-mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按需拼接插件，搭建出自己想要的 DNS 转发器。
+mosdns 是一个插件化的 DNS 转发/分流器。用户可以按需拼接插件，搭建出自己想要的 DNS 转发器。
 
 ## 插件概述
 
@@ -32,14 +33,14 @@ mosdns 是一个插件化"可编程"的 DNS 转发/分流器。用户可以按�
 - 常用功能:
   - `forward/fast_forward`: 转发请求至其他(递归)服务器。
   - `cache`: 缓存应答。支持 redis 外部缓存。
-  - `_prefer_ipv4/6`: 让下游优先使用双栈域名的 IPv4/6 地址。会自动判断域名是否是双栈域名，不影响纯 IPv6/4 域名。
+  - `_prefer_ipv4/6`: 自动判断域名是否是双栈域名然后屏蔽 IPv4/6 请求，不会影响纯 IPv6/4 域名。
   - `ecs`: 在请求上附加 ECS。
   - `hosts`: 为域名设定 IP。
-  - `blackhole`: 屏蔽请求。能丢弃应答，生成空应答，或者生成包含特定 IP 应答。
+  - `blackhole`: 能丢弃应答，生成空应答，或者生成包含特定 IP 应答。
   - `ttl`: 修改应答的 TTL。
   - `_single_flight`: 合并下游的重复请求，减少上游转发量。
   - `redirect`: 替换(重定向)请求的域名。请求域名 A，但返回域名 B 的记录。
-  - `padding`: 填充 DNS 报文至固定长度，防止流量分析。
+  - `padding`: 将加密 DNS 的报文填充至固定长度，防止流量分析。
   - `bufsize`: 修改请求的 EDNS0 的 UDP Size。防止 UDP 碎片。
   - `arbitrary`: 面向高级用户。可以手动构建包含任意记录的应答。
 - 动态路由
@@ -66,7 +67,7 @@ mosdns 只有一个二进制文件，命令行运行即可。
 -c string (可选)
     配置文件路径，默认 config.yaml。
 -dir string (可选)
-    指定工作目录(一般是放配置文件和格外资源的目录)。
+    指定工作目录。
 -dir2exe (可选，不可与 -dir 同时使用)
     自动使用程序所在的目录作为工作目录。
 
@@ -106,8 +107,10 @@ mosdns 只有一个二进制文件，命令行运行即可。
 
 ### [cfdohpw](https://github.com/IrineSistiana/cfdohpw)
 
-一个 Cloudflare Workers 脚本。
+一个 Cloudflare Workers 脚本。借助 Cloudflare CDN 平台中转加速任意 DoH (RFC8484) 流量。只需一个 Cloudflare 账号，无需自备服务器和域名。
 
-借助 Cloudflare CDN 平台中转加速任意 DoH (RFC8484) 流量。只需一个 Cloudflare 账号，无需自备服务器和域名。用浏览器点鼠标复制粘贴就能完成配置。
+### [udpme](https://github.com/IrineSistiana/udpme)
+
+一个能过滤掉假(抢答) UDP DNS 报文的方案。
 
 ---

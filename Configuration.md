@@ -18,7 +18,7 @@ log:                  # 全局日志设置
 
 plugin:               # 插件设置
   - tag: my_server      # 插件的 tag。由用户自由设定。必须唯一。
-    log:                # 插件日志设置
+    log:                # 插件日志设置。
       level: ''
       file: ''
     type: server        # 插件类型。详见下文。
@@ -26,7 +26,7 @@ plugin:               # 插件设置
       - arg1: ...
       - arg2: ...
 
-# 从格外的配置文件继续载入除 log 以外的配置。如果配置文件太长不好管理，可以拆分。
+# 从其他的配置文件继续载入除 log 以外的配置。
 include:
   - './upstream.yaml'
 
@@ -77,9 +77,7 @@ plugin:
 
 </details>
 
-<details><summary>稍微复杂的配置: 屏蔽广告域名，双栈域名优先 IPv4，修改应答 TTL。点击展开</summary><br>
-
-这个配置文件使用了 [V2Ray 路由规则文件加强版](https://github.com/Loyalsoldier/v2ray-rules-dat) 的广告域名表。下载 `geosite.dat` 文件到 mosdns 的目录后，该配置就可以直接使用。
+<details><summary>稍微复杂的配置: 双栈域名优先 IPv4，修改应答 TTL。点击展开</summary><br>
 
 ```yaml
 log:
@@ -110,12 +108,6 @@ plugin:
     type: sequence
     args:
       exec:
-        - if:
-            - query_is_ad_domain    # 已知的广告域名
-          exec:
-            - _block_with_nxdomain  # 生成 NXDOMAIN 应答
-            - _return               # 返回。不再执行后续插件。
-
         - mem_cache      # 缓存
         - _prefer_ipv4   # 优先 IPv4
         - forward_google # 转发请求至上游
@@ -137,18 +129,11 @@ plugin:
     args:
       upstream:
         - addr: https://8.8.8.8/dns-query
-
-  # 匹配广告域名的插件
-  - tag: query_is_ad_domain
-    type: query_matcher
-    args:
-      domain:
-        - ext:./geosite.dat:category-ads-all
 ```
 
 </details>
 
-<details><summary>本地/远程域名分流示例。点击展开</summary><br>
+<details><summary>本地/远程域名分流 + 广告屏蔽。点击展开</summary><br>
 
 这个配置文件会
 

@@ -42,8 +42,6 @@
 
 ## 什么是插件
 
-每个插件都有其独特的功能。将插件按顺序连在一起就能实现各种功能组合。
-
 mosdns 的插件分:
 
 - 服务插件: 一直运行的插件。比如 server。
@@ -198,18 +196,17 @@ type: 'cache'
 args:
   size: 1024  # 内存缓存大小。单位: 条。默认: 1024。每个 cache 插件的缓存是独立的。
 
-  # redis 外部缓存地址。
-  # 如果非空，将使用外部 redis 作为缓存。size 参数将不会有用。缓存大小由 redis 控制。
-  # cache 不会删除 redis 中的数据，但会为数据设定 TTL。
-  # redis 需要 v2 及以上版本。如果多个 cache 插件连接到同一个 redis 数据库，数据是共享的。
+  # redis-server 外部缓存地址。
+  # redis-server 需要 v2 及以上版本。如果多个 cache 插件连接到同一个 redis 数据库，数据是共享的。
+  # cache 会为设定记录的 TTL，不会主动删除 redis-server 内的记录
   # TCP 连接: `redis://<user>:<password>@<host>:<port>/<db_number>`
   # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
   redis: 'redis://localhost:6379/0'
 
-  # redis 超时。单位: 毫秒。默认: 50。
-  # 如果 redis 在该时间内无响应，cache 会认为 redis 出现了问题。cache 会临时停用 redis 并
-  # 跳过所有请求。同时间歇性(1~30s 逐次递增)尝试 ping redis，直至再次成功连接。
-  # 注: 用户需保证 redis 足够的快，连接稳定。一个慢 redis 会严重影响 cache 的性能。
+  # redis-server 超时阈值。单位: 毫秒。默认: 50。
+  # 如果 redis-server 在该时间内无响应，cache 会临时停用缓存。同时间歇性尝试 ping
+  # redis-server，直至再次成功连接。
+  # 注: 用户需保证 redis-server 足够的快，连接稳定。一个有问题的 redis 连接会影响 cache 的性能。
   redis_timeout: 50
 
   # lazy cache 设定。lazy_cache_ttl > 0 会启用 lazy cache。
@@ -219,19 +216,20 @@ args:
                            # RFC 8767 的建议值 86400（1天）~ 259200（3天）
   lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
 
-  cache_everything: false  # cache 默认只缓存有且只有一个 Question 的请求(简单请求)的应答。启用后可强制缓存
-                           # 所有请求的应答。请求的状态以运行到 cache 时为准。比如一个简单请求在 cache 后被
-                           # 插入格外信息，不会影响 cache 缓存这个请求，也不会影响 cache 后续查找这个简单请求。
-                           # 注: 该选项仅限专业用户。基本上所有客户端(各种系统，软件)都只会发送简单请求。一般
-                           # 情况没必要启用这个选项。这个选项会简单粗暴的将完整的请求作为 key，不管请求里包
-                           # 含什么记录。启用后可能会降低缓存效率。
-                           # mosdns 没有能力单独处理各种 DNS 记录。如果需要功能更精细完整的 cache，请用专业软件，
-                           # 比如 unbound。
+  # 强制缓存所有请求的应答。
+  # cache 默认只缓存有且只有一个 Question 的请求的应答。请求的状态以运行到 cache 时为准。
+  # 比如一个简单请求在 cache 后被插入格外信息，不会影响 cache 缓存这个请求，也不会影响 cache 后续
+  # 查找这个简单请求。
+  # 注: 基本上所有客户端(各种系统，软件)都只会发送简单请求。一般情况没必要启用这个选项。
+  # 这个选项会简单粗暴的将完整的请求作为 key，不管请求里包含什么记录。启用后可能会降低缓存效率。
+  # mosdns 没有能力单独处理各种 DNS 记录。如果需要功能更精细完整的 cache，请用专业软件，
+  # 比如 unbound。
+  cache_everything: false  
 ```
 
 <details><summary>使用 dig 等工具测试发现缓存没有生效</summary><br>
 
-dig 等工具默认设置发出的请求带有很多 DNS 扩展协议的东西(请求并不只有 Question 域名，还有很多东西比如随机的 cookie 什么的)。`cache` 默认不会缓存这些请求。dig 测试需加 `+noedns` 参数。 e.g. `dig +noedns www.google.com` 。
+dig 等工具默认设置发出的请求带有很多 DNS 扩展协议的东西(请求并不只有 Question 域名，还有很多东西比如随机的 cookie 什么的)。`cache` 不会把它们当成同一请求，因此不会命中缓存。dig 测试需加 `+noedns` 参数。 e.g. `dig +noedns www.google.com` 。
 
 </details>
 
@@ -280,7 +278,7 @@ dns.google 8.8.4.4
 
 `_prefer_ipv4` 和 `_prefer_ipv6` 是预初始化插件，可直接使用。下面为了表述方便，仅以 `_prefer_ipv4` 为例。`_prefer_ipv6` 同理。
 
-`_prefer_ipv4` 可用让下游客户端支持双栈时优先使用 IPv4。`_prefer_ipv4` 会自动探测域名是否是双栈，然后只屏蔽双栈域名的 IPv6 地址。相比于强行禁用所有 IPv6 请求的方案，该插件不会影响纯 IPv6 域名的解析。
+`_prefer_ipv4` 可用让下游客户端支持双栈时优先使用 IPv4。`_prefer_ipv4` 会自动探测域名是否是双栈，然后只屏蔽双栈域名的 AAAA 请求。相比于强行禁用所有 AAAA 请求的方案，该插件不会影响纯 IPv6 域名的解析。
 
 使用位置: 必需放在转发插件前。建议放在执行序列最前。
 
@@ -379,29 +377,28 @@ args:
   ca: [ ]
 ```
 
-- `addr` 必需。服务器地址。省略 scheme 默认为 UDP 协议。省略端口号会使用协议的默认值。格式示例:
+- `addr` 必需。服务器地址。省略 scheme 默认为 UDP 协议。省略端口号会使用协议的默认值。支持 IP 和域名。格式示例:
   - UDP: `8.8.8.8`, `208.67.222.222:443`
   - TCP: `tcp://8.8.8.8`
   - DoT (RFC7858): `tls://8.8.8.8:853`, `tls://dns.google`
   - DoH (RFC8484 GET): `https://8.8.8.8/dns-query`, `https://dns.google/dns-query`
   - UDPME(v3.5.1+)(实验性): `udpme://8.8.8.8`
-  - 地址包含域名时请注意: `fast_forward` 会让系统去解析域名地址。当本机运行 mosdns 并且将系统 DNS 服务器指向自己时，必须为域名地址指定 `dial_addr` IP 地址，否则会出现解析死循环。
-  - Tips: 用 IP 地址会比用域名地址快一点，因为每次建立连接不用解析那个域名。这是白给的性能。如果上游服务器不支持 IP 地址直连(必需要 SNI 或 Host 头)，可以手工解析域名的 IP 填入 `dial_addr`，效果一样。DNS 服务器的 IP 地址基本上永远不变。
+  - 注意: 如果 mosdns 作为系统 DNS 服务器，则必须使用 IP 地址，或者用 `dial_addr` 指定 IP 地址，否则会出现死循环解析。
 - `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。会使用此地址建立连接而不是从 `addr` 中得到的地址。可以是 IP 或域名。启用了 HTTP3 的 DoH 协议暂不支持该设定。
 - `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。UDP 和启用了 HTTP3 的 DoH 协议暂不支持该设定。
-- `trusted`: 是否是可信服务器。可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。这里的"可信" = "稳定"，指服务器不会频繁的返回 SERVFAIL 之类的错误应答。第一个服务器一定是可信服务器且不可修改。其余默认不可信。
+- `trusted`: 是否是可信服务器。可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。第一个服务器一定是可信服务器且不可修改。其余默认不可信。
 - `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以强行禁用 TCP/DoT 连接复用。
-- `enable_pipeline`: TCP/DoT 使用 pipeline 连接复用模式。要服务器支持。
-  - 这是 2016 年新的 RFC 7766 标准提出的连接复用模式，优化了 1987 年的 RFC 1023 标准。服务器和客户端之间可以用一条连接处理所有请求。性能更好延时更低效率更高，连接利用率无限接近 100%。现在多数知名公共 DNS 服务器(比如 Google, Cloudflare)已支持这种新模式。启用前务必用 mosdns 自带的命令测试服务器的是否支持 pipeline 模式，避免遇到玄学问题。
+- `enable_pipeline`: TCP/DoT 使用 RFC 7766 pipeline 连接复用模式。要服务器支持。
+  - mosdns 有自带的命令可以测试服务器的是否支持 pipeline 模式。
 - `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3。要服务器支持。
-  - 测试服务器是否支持 HTTP/3: Google 搜 `http3 test`，有可以在线 HTTP3 测试的网站，不一定能反应本地的真实情况。本地测试可以用 curl (v7.66+) `curl --http3 https://cloudflare-dns.com` 。
-  - DoH3 暂不支持 `socks5`，`dial_addr` 和 `so_mark` 设定。
+  - curl v7.66 版本以上可以用 `curl --http3 https://cloudflare-dns.com` 测试服务器是否支持 HTTP/3。
+  - 注意: DoH/3 暂不支持 `socks5`，`dial_addr` 和 `so_mark` 设定。mosdns 作为系统 DNS 服务器时 `addr` 不能用域名地址，否则会出现死循环。
 - `max_conns`： 默认: 1。
   - UDP 协议时该参数控制收发数据包使用的套接字数。
   - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。
   - DoH 协议时该参数控制 HTTP/1 和 HTTP/2 的最大连接数。
 - `insecure_skip_verify`: 禁用 TLS 服务器证书验证。
-- `so_mark`:(v3.7.0+)(仅 Linux)。设定 SO_MARK。别忘了给 mosdns `CAP_NET_ADMIN` 权限。
+- `so_mark`:(v3.7.0+)(仅 Linux)。设定 SO_MARK。需要 `CAP_NET_ADMIN` 权限。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
 **关于 UDPME:**
@@ -449,7 +446,7 @@ args:
   insecure_skip_verify: false  # 禁用 TLS 身份验证。
 ```
 
-`addr` 地址格式和 AdguardHome 一样。来自 AdguardHome 的示例:
+`addr` 地址格式和 AdguardHome 支持的格式一致。一些示例:
 
 - UDP: `8.8.8.8`, `208.67.222.222:443`
 - TCP: `tcp://8.8.8.8`
@@ -486,9 +483,8 @@ args:
   mask6: 0        # 写入 ipv6 地址时使用的掩码。默认: 32。
 ```
 
-- 仅支持 Linux 系统，其他平台使用该插件不报错，但也不会有作用。
 - 插件添加新 IP 时相当于执行了 `ipset add <set_name> <IP>/<mask>` 命令。
-- 插件使用 netlink 直接与内核通信，并不依靠 `/sbin/ipset` 命令。大流量时不会有性能问题。
+- 插件使用 netlink 直接与内核通信，不依靠 `/sbin/ipset` 命令。
 - 该插件不会创建 set。set 需要由用户提前创建。必须为 `hash:net` 类型。建议设置非零的 `timeout` 属性。实现自动清除长时间没有用到的地址。
 
 创建 ipset 表命令示例:
@@ -508,20 +504,18 @@ ipset create <set_name6> hash:net family inet6 timeout 86400 maxelem 130050
 tag: ''
 type: 'nftset'
 args:
-  table_family4: '' # table family 类型。'ip', 'ip6', 'inet' 其中之一。
-  table_family6: ''
-  table_name4: ''   # table 的名字。
-  table_name6: ''
-  set_name4: ''     # set 的名字。
-  set_name6: ''
-  mask4: 0       # 如果 set 带有 interval flag。写入 IP 地址时使用的掩码。默认: 24。
-  mask6: 0       # 默认: 32。
+  table_family4: '' # 存 IPv4 地址的 table family 类型。
+  table_family6: '' # 存 IPv6 地址的 table family 类型。
+  table_name4: ''   # 存 IPv4 地址 table 的名字。
+  table_name6: ''   # 存 IPv6 地址 table 的名字。
+  set_name4: ''     # 存 IPv4 set 的名字。
+  set_name6: ''     # 存 IPv6 set 的名字。
+  mask4: 0       # 如果 set 带有 interval flag。写入 IPv4 地址时使用的掩码。默认: 24。
+  mask6: 0       # 如果 set 带有 interval flag。写入 IPv6 地址时使用的掩码。默认: 32。
 ```
 
-- 仅支持 Linux 系统，其他平台使用该插件不报错，但也不会有作用。
-- 参数结尾 `4/6` 对应存储 `ipv4/6` 使用的参数。
 - 插件添加新 IP 时相当于执行了 `nft add element <table_family> <table_name> <set_name> {<IP>/<mask>...}` 命令。
-- 插件使用 netlink 直接与内核通信，并不依靠 `/sbin/nft` 命令。大流量时不会有性能问题。
+- 插件使用 netlink 直接与内核通信，并不依靠 `/sbin/nft` 命令。
 - 该插件不会创建对应的 set。set 需要由用户提前创建。
 - set 建议设置 `timeout` 来实现自动清除长时间没有用到的地址。
 - set 建议设置 `interval` flag。插件会自动识别这个 flag，然后会以 IP 段的方式存储 IP。
@@ -586,21 +580,25 @@ args:
 
 ### padding 填充 DNS 报文至固定长度 (实验性)
 
-使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。能防止流量分析保护隐私(参考: [Google DNS 开发者文档 - 最佳隐私实践](https://developers.google.com/speed/public-dns/docs/doh#privacy_best_practices))。填充 DNS 报文这种操作是有规范的(RFC 7830, 8467)，没有兼容性问题。所有服务器都能接受被填充的请求。Google，Cloudflare 等服务器现在还会主动填充应答。
+参考 RFC 8467，使用 EDNS0 的 Padding Option 将 DNS 报文用 0 填充至固定长度。防止流量分析保护隐私。
 
 预定义插件:
 
 - 填充请求:
-  - `_pad_query`: 作为客户端填充请求至 128 bytes。
-  - 使用位置要求: 必需在转发插件前面才有用。`_pad_query` 和转发插件之间不应该有其他会修改请求的插件。因为如果请求被其他插件修改，其长度可能会变。
+  - `_pad_query`: 作为客户端将请求填充至 128 bytes。
 - 填充应答:
-  - `_enable_conditional_response_padding`: 作为服务器启用有条件应答填充。如果客户端对请求进行了填充，则填充应答至 468 bytes。(比如 Google DNS 服务器目前是有条件填充)
-  - `_enable_response_padding`: 作为服务器启用应答填充。只要请求包含 EDNS0，则填充应答至 468 bytes。(比如 Cloudflare DNS 服务器目前是这个填充方式)
-  - 使用位置要求: 任何位置。但在填充应答插件前面不应该有会修改应答的插件。因为如果应答被其他插件修改，其长度可能会变。建议直接放在执行序列最靠前位置。
+  - `_enable_conditional_response_padding`: 作为服务器启用有条件应答填充。如果客户端对请求进行了填充，则填充应答至 468 bytes。
+  - `_enable_response_padding`: 作为服务器启用应答填充。只要请求包含 EDNS0，则填充应答至 468 bytes。
 
-补充:
+执行序列示例:
 
-- 只有使用加密的 DNS 连接，填充才有意义。
+```yaml
+- _enable_conditional_response_padding
+# ...
+- _pad_query
+- forward_xxx
+# ...
+```
 
 ### redirect 替换请求的域名 (实验性)
 
@@ -654,15 +652,17 @@ args:
   server:                    # 服务器设置。可配置多个。至少要配置一个。
     - protocol: 'doh'          # 必需。服务器协议。可以是 `udp`, `tcp`, `dot/tls`, `doh/https`, `http`。
       addr: ':443'             # 必需。服务器监听地址。省略 IP 会监听所有地址(包括 IPv6)。
-      idle_timeout: 10         # 连接复用空连接超时时间。单位: 秒。默认: 10。适用于除了 `udp` 以外的协议。
+      idle_timeout: 10         # 连接复用空连接超时时间。单位: 秒。默认: 10。
       cert: '/path/to/my/cert' # `dot`, `doh` 必需。PEM 格式的证书文件。
       key: '/path/to/my/key'   # `dot`, `doh` 必需。PEM 格式的密钥文件。
       url_path: '/dns-query'   # url 路径。适用于 `doh`, `http`。如果为空，则任意路径的请求都能被处理。
-      get_user_ip_from_header: 'X-Forwarded-For'  # 适用于 `doh`, `http`。尝试从反向代理的 HTTP 头获取用户 IP。
+
+      # 尝试从 HTTP 头获取用户 IP。适用于 `doh`, `http`。如果获取不到依旧使用来源 IP。
+      get_user_ip_from_header: 'X-Forwarded-For'  。
 ```
 
 - `tcp`, `dot` 协议支持最新的 RFC 7766 的 query pipelining 连接复用模式。
-- `doh` 协议为 RFC 8844 标准。支持 `GET` 和 `POST`，支持 HTTP/2。
+- `doh` 协议为 RFC 8844 标准。
 - `http` 协议是没有 TLS 的 `doh`，需配合 HTTPS 反向代理使用。
 - `timeout`: 这个值限定了收到的请求的最长处理时间。如果处理请求的执行序列用时超过这个时间，会被强制终止，并返回一个超时错误。
 - `max_concurrent_queries`: 最大并发处理请求数。一个插件内启动的所有服务器共享这个限制。这是软限制，溢出的请求不会立即被丢弃，而是进入等待，如果直到 `timeout` 超时还没有被处理，才会被丢弃。但如果等待的请求数超过该值的八倍，则新请求会被立即丢弃。
