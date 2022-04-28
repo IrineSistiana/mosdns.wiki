@@ -159,6 +159,7 @@ plugin:
     args:
       entry:          # 这里设定收到的请求会经过哪些插件(被哪些插件处理)。
         - main_sequence   # 运行主执行序列
+        - modify_ttl      # 修改应答的 ttl
 
       server:   # 监听以下协议和端口
         - protocol: udp
@@ -217,8 +218,6 @@ plugin:
                               # 如果 local 超过这个延时还没响应，可以假设 local 出现了问题。
                               # 这时用就采用 remote 的应答。单位: 毫秒。
           always_standby: true
-
-        - modify_ttl      # 最后修改应答的 ttl
 
   # 缓存
   - tag: 'mem_cache'

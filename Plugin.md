@@ -387,13 +387,14 @@ args:
 - `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。会使用此地址建立连接而不是从 `addr` 中得到的地址。可以是 IP 或域名。启用了 HTTP3 的 DoH 协议暂不支持该设定。
 - `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。UDP 和启用了 HTTP3 的 DoH 协议暂不支持该设定。
 - `trusted`: 是否是可信服务器。可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。第一个服务器一定是可信服务器且不可修改。其余默认不可信。
-- `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以强行禁用 TCP/DoT 连接复用。
-- `enable_pipeline`: TCP/DoT 使用 query pipelining 连接复用模式。要服务器支持。
-  - mosdns 有自带的命令可以测试服务器的是否支持 pipeline 模式。规范详见 RFC 7766。
+- `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以强行禁用 TCP/DoT 连接复用。一般不需要改。
+- `enable_pipeline`: TCP/DoT 使用 RFC 7766 query pipelining 连接复用模式。非强制性规范要求，只有部分服务器支持。
+  - 启用后能单个连接可承载大量请求，显著提高连接复用效率。复用率更高，延时更低。
+  - 务必确定服务器支持 query pipelining 后再启用该选项，否则会出问题。(Tips: mosdns 自带一个测试命令)
 - `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3。要服务器支持。
   - curl v7.66 版本以上可以用 `curl --http3 https://cloudflare-dns.com` 测试服务器是否支持 HTTP/3。
-  - 注意: DoH/3 暂不支持 `socks5`，`dial_addr` 和 `so_mark` 设定。
-- `max_conns`： 默认: 1。
+  - DoH/3 暂不支持 `socks5`，`dial_addr` 和 `so_mark` 设定。
+- `max_conns`： 默认: 2。一般不需要改。
   - UDP 协议时该参数控制收发数据包使用的套接字数。
   - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。
   - DoH 协议时该参数控制 HTTP/1 和 HTTP/2 的最大连接数。
@@ -411,7 +412,7 @@ UDPME 上游默认是不可信的，即使是作为第一个上游。如有需�
 
 ### forward
 
-这个插件由 AdguardHome 的请求模块 [dnsproxy](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream) 强力驱动。
+这个插件使用了 AdguardHome 的请求模块 [dnsproxy](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。
 
 初始化参数说明:
 
