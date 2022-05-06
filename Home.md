@@ -1,6 +1,6 @@
 # mosdns
 
-版本: v3.7.0
+版本: v3.8.0
 
 [历史版本 wiki](https://github.com/IrineSistiana/mosdns/wiki/Home/_history)
 
@@ -13,7 +13,6 @@
   - [其他项目](#其他项目)
     - [mosdns-cn](#mosdns-cn)
     - [cfdohpw](#cfdohpw)
-    - [udpme](#udpme)
 
 ---
 
@@ -31,12 +30,12 @@ mosdns 是一个插件化的 DNS 转发/分流器。用户可以按需拼接插�
   - `query_matcher`: 匹配请求的特性。域名，类型，来源 IP 等。
   - `response_matcher`: 匹配应答的特性。应答 IP，CNAME 等。
 - 常用功能:
-  - `forward/fast_forward`: 转发请求至其他(递归)服务器。
+  - `forward`: 转发请求至上游服务器。
   - `cache`: 缓存应答。支持 redis 外部缓存。
   - `_prefer_ipv4/6`: 自动判断域名是否是双栈域名然后屏蔽 IPv4/6 请求，不会影响纯 IPv6/4 域名。
   - `ecs`: 在请求上附加 ECS。
   - `hosts`: 为域名设定 IP。
-  - `blackhole`: 能丢弃应答，生成空应答，或者生成包含特定 IP 应答。
+  - `blackhole`: 能丢弃应答，生成空应答，或者生成包含特定 IP 应答。用于屏蔽请求。
   - `ttl`: 修改应答的 TTL。
   - `_single_flight`: 合并下游的重复请求，减少上游转发量。
   - `redirect`: 替换(重定向)请求的域名。请求域名 A，但返回域名 B 的记录。
@@ -89,9 +88,9 @@ mosdns 只有一个二进制文件，命令行运行即可。
     e.g. -probe-server-timeout tcp://8.8.8.8:53
     e.g. -probe-server-timeout tls://8.8.8.8:853
     支持基本连接复用会显示 "√ basic connection reuse test passed"。
-    支持 RFC7766 pipeline 乱序应答会显示 "√ out-of-order pipeline test passed"。
+    支持 RFC7766 pipeline 会显示 "√ out-of-order pipeline test passed"。
     如果显示 "? test finished, no out-of-order responses"。则表明本次测试没有
-    收到乱序应答。建议多测试几次。如果几次测试都一样，则服务器应该不支持乱序 pipeline。
+    收到乱序应答。建议多测试几次。如果几次测试都一样，则服务器应该不支持 pipeline。
 
 -conv-v2ray-domain/ip-dat string
     转换 v2ray 数据文件成文本文件。如果不指明类别，则所有类别都会被转换。
@@ -108,9 +107,5 @@ mosdns 只有一个二进制文件，命令行运行即可。
 ### [cfdohpw](https://github.com/IrineSistiana/cfdohpw)
 
 一个 Cloudflare Workers 脚本。借助 Cloudflare CDN 平台中转加速任意 DoH (RFC8484) 流量。只需一个 Cloudflare 账号，无需自备服务器和域名。
-
-### [udpme](https://github.com/IrineSistiana/udpme)
-
-一个能过滤掉假(抢答) UDP DNS 报文的方案。
 
 ---

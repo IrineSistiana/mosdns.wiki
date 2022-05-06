@@ -352,6 +352,11 @@ args:
 
 mosdns 自带模块。
 
+- TCP/DoT 支持连接复用，支持 query pipelining 模式。
+- DoH 支持 HTTP/3。
+- 支持 Socks5，SO_MARK。
+- 没有 bootstrap。如果服务器地址是域名，**务必**用 `dial_addr` 参数指定其 IP。如果不指定 IP，mosdns 会让系统去解析这个域名，可能稍微增加延时和不可靠性。将本机系统 DNS 设为 mosdns 时**必须**用 IP 地址或用 `dial_addr` 参数指定域名地址的 IP，否则会出现解析死循环。
+
 初始化参数说明:
 
 ```yaml
@@ -367,7 +372,7 @@ args:
       idle_timeout: 30
       enable_pipeline: false
       enable_http3: false
-      max_conns: 1
+      max_conns: 2
       insecure_skip_verify: false
       so_mark: 0
     - addr: 'tcp://8.8.8.8'
@@ -383,36 +388,31 @@ args:
   - DoT (RFC7858): `tls://8.8.8.8:853`, `tls://dns.google`
   - DoH (RFC8484 GET): `https://8.8.8.8/dns-query`, `https://dns.google/dns-query`
   - UDPME(v3.5.1+)(实验性): `udpme://8.8.8.8`
-  - 注意: 如果 mosdns 作为系统 DNS 服务器，则必须使用 IP 地址，或者用 `dial_addr` 指定 IP 地址，否则会出现死循环解析。
+    - 这是个能过滤掉 UDP 抢答应答的方案。仍然是 UDP 协议。服务器必须支持 EDNS0。如果抢答者不支持 EDNS0，则可以 100% 过滤抢答应答。
+    - 使用 dig 测试 `dig +edns cloudflare.com @服务器地址` 观察返回是否有一行 `EDNS: version: 0` 来确定服务器是否支持 EDNS0。
 - `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。会使用此地址建立连接而不是从 `addr` 中得到的地址。可以是 IP 或域名。启用了 HTTP3 的 DoH 协议暂不支持该设定。
 - `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。UDP 和启用了 HTTP3 的 DoH 协议暂不支持该设定。
 - `trusted`: 是否是可信服务器。可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。第一个服务器一定是可信服务器且不可修改。其余默认不可信。
-- `idle_timeout` TCP/DoT/DoH 连接复用空连接最长保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。负值可以强行禁用 TCP/DoT 连接复用。一般不需要改。
-- `enable_pipeline`: TCP/DoT 使用 RFC 7766 query pipelining 连接复用模式。非强制性规范要求，只有部分服务器支持。
+- `idle_timeout` TCP/DoT/DoH 连接复用空连接保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。一般不需要改。
+- `enable_pipeline`: TCP/DoT 使用 RFC 7766 query pipelining 连接复用模式。必须确定服务器支持后再启用该选项，否则会出问题。
   - 启用后能单个连接可承载大量请求，显著提高连接复用效率。复用率更高，延时更低。
-  - 务必确定服务器支持 query pipelining 后再启用该选项，否则会出问题。(Tips: mosdns 自带一个测试命令)
-- `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3。要服务器支持。
+  - Tips: mosdns 自带一个测试命令可以测试服务器是否支持 query pipelining。
+- `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3。必须确定服务器支持后再启用该选项，否则会出问题。
   - curl v7.66 版本以上可以用 `curl --http3 https://cloudflare-dns.com` 测试服务器是否支持 HTTP/3。
-  - DoH/3 暂不支持 `socks5`，`dial_addr` 和 `so_mark` 设定。
-- `max_conns`： 默认: 2。一般不需要改。
-  - UDP 协议时该参数控制收发数据包使用的套接字数。
-  - TCP/DoT 协议时该参数控制 pipeline 连接复用最大连接数。
-  - DoH 协议时该参数控制 HTTP/1 和 HTTP/2 的最大连接数。
+- `max_conns`： 默认: 2。一般不需要改，除非流量有点大(用在服务器等)。
+  - UDP 协议: 收发数据包使用的套接字数。
+  - 启用了 query pipelining 模式的 TCP/DoT 协议: 最大连接数。
+  - DoH 协议: HTTP 的最大连接数。HTTP/3 除外。
 - `insecure_skip_verify`: 禁用 TLS 服务器证书验证。
 - `so_mark`:(v3.7.0+)(仅 Linux)。设定 SO_MARK。需要 `CAP_NET_ADMIN` 权限。
 - `ca`: 用于 TLS 验证的 CA 证书路径。是数组，可填入多个证书。默认使用系统证书池。
 
-**关于 UDPME:**
-
-UDPME 是个能过滤掉某些 UDP 假应答的方案。实验性功能。本质是 UDP 协议，但要求服务器必须支持 EDNS0。可以使用 dig 测试 `dig +edns cloudflare.com @服务器地址` 观察返回是否有一行 `EDNS: version: 0` 来确定服务器是否支持 EDNS0。
-
-UDPME 上游默认是不可信的，即使是作为第一个上游。如有需要，需手动设定 `trusted: true`。
-
-原理: UDPME 会发送带 EDNS0 的请求，支持 EDNS0 的服务器回应中也会带 EDNS0。如果收到没有 EDNS0 的回应则这个回应有问题，然后会被过滤掉。
-
 ### forward
 
 这个插件使用了 AdguardHome 的请求模块 [dnsproxy](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。
+
+- 自带 bootstrap。
+- 自带 AdguardHome 的最快 IP 模式。
 
 初始化参数说明:
 
@@ -426,12 +426,8 @@ args:
       ip_addr:  # 当服务器地址为域名时，手动指定服务器的 IP 地址。可以配置多个。
                 # 如果配置了，则不会使用 bootstrap 服务器。会按顺序尝试连接配置的 IP。
         - '8.8.8.8'
-        - '2001:4860:4860::8888'
       trusted: true # 是否是可信服务器。mosdns 的移植功能，说明详见 `fast_forward` 插件。
     - addr: 'https://1.1.1.1/dns-query'
-      ip_addr:
-        - '1.1.1.1'
-        - '2606:4700:4700::1111'
       trusted: true
 
   # 用于解析上游服务器域名的 bootstrap 服务器地址。可配置多个。为空会使用系统默认方式解析域名。
@@ -458,7 +454,7 @@ args:
 
 更多说明详见 [dnsproxy 的 README](https://github.com/AdguardTeam/dnsproxy)。
 
-<details><summary>Linux 上使用 DoQ 出现<code>failed to sufficiently increase receive buffer size</code> 报错的解决办法</summary><br>
+<details><summary>使用 DoQ 出现<code>failed to sufficiently increase receive buffer size</code> 报错的解决办法</summary><br>
 
 有sysctl的情况下，用 `sysctl -w net.core.rmem_max=2500000`。
 
