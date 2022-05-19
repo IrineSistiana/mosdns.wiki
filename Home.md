@@ -77,16 +77,12 @@ mosdns 只有一个二进制文件，命令行运行即可。
     和 OSX/Launchd 平台。需要管理员或 root 权限。
     -s install 可以和 -c，-dir 参数连用，作为程序启动时用的的参数。无 -dir 会
     默认使用程序所在的目录作为工作目录。
-    e.g. mosdns -s install (mosdns 主程序和配置文件资源文件放在同一目录下可以这样用)
-    e.g. mosdns -s install -c /etc/mosdns/config.yaml -dir /etc/mosdns
-    -s install 安装成功后需手动 mosdns -s start 启动服务才能马上使用。(因为服务
-    只会跟随系统自启，安装成功后并不会)。
-    卸载 mosdns: mosdns -s stop 然后 mosdns -s uninstall。
+    安装: mosdns -s install -dir /etc/mosdns && mosdns -s start
+    卸载: mosdns -s stop && mosdns -s uninstall。
 
 -probe-server-timeout [protocol://ip:port]
     探测服务器是否支持连接复用，以及其空连接保持时间。支持 tcp 和 tls 服务器。
-    e.g. -probe-server-timeout tcp://8.8.8.8:53
-    e.g. -probe-server-timeout tls://8.8.8.8:853
+    e.g. -probe-server-timeout tcp://8.8.8.8
     支持基本连接复用会显示 "√ basic connection reuse test passed"。
     支持 RFC7766 pipeline 会显示 "√ out-of-order pipeline test passed"。
     如果显示 "? test finished, no out-of-order responses"。则表明本次测试没有

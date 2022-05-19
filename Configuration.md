@@ -86,10 +86,10 @@ log:
 
 plugin:
 
-  - tag: main_server  # 服务器插件。(一个正常工作的 DNS 软件必需要一个服务器插件接收客户端的请求。)
+  - tag: main_server  # 服务器插件。接收客户端的请求。
     type: server
     args:
-      entry:          # 这里设定收到的请求会经过哪些插件(被哪些插件处理)。
+      entry:          # 设定客户端的请求会经过哪些插件(被哪些插件处理)。
         - main_sequence   # 运行主执行序列
 
       server:   # 监听以下协议和端口
@@ -154,10 +154,10 @@ plugin:
 
   ################# 服务器插件 ################
 
-  - tag: main_server  # 服务器插件。(一个正常工作的 DNS 软件必需要一个服务器插件接收客户端的请求。)
+  - tag: main_server  # 服务器插件。接收客户端的请求。
     type: server
     args:
-      entry:          # 这里设定收到的请求会经过哪些插件(被哪些插件处理)。
+      entry:          # 设定客户端的请求会经过哪些插件(被哪些插件处理)。
         - main_sequence   # 运行主执行序列
         - modify_ttl      # 修改应答的 ttl
 
@@ -201,7 +201,7 @@ plugin:
             - forward_remote             # 用远程服务器获取应答
             - _return
 
-        # 剩下的未知域名用 IP 分流。原理类似 ChinaDNS，但更稳定。
+        # 剩下的未知域名用 IP 分流。原理类似 ChinaDNS。
         # 这里借助了 `fallback` 工作机制。分流原理请参考 `fallback` 
         # 的工作流程。
         - primary:
@@ -285,7 +285,7 @@ plugin:
 
 ## 配置文件模板生成
 
-**注意: 使用该功能会执行任意代码，请注意安全问题。**
+**注意: 该功能会执行任意代码，请注意安全问题。**
 
 在解析 yaml 之前，配置文件如果有 `${{ cmd }}`，里面的命令 `cmd` 会被执行，然后自身会被 stdout 输出替换。如果 stdout 输出内仍包含 `${{ }}` 解构则会继续替换下去。`cmd` 的 stderr 会重定向至 mosdns 的 stderr。如果 `cmd` 失败，则 mosdns 也会报错退出。
 

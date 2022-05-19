@@ -120,7 +120,7 @@ plugin:
 
 ```yaml
 # 可以是 parallel。
-# 并行运行其内部的执行序列。取最先返回的应答。
+# 并行运行其内部的执行序列。取最先返回的有效(0 RCODE)应答。
 - parallel:
     - - 'ecs_1'     # 执行序列 #1。
       - 'forward_1'
@@ -186,8 +186,6 @@ args:
 
 - `_default_cache`: 默认配置的内存缓存。
 
-建议使用位置: 执行序列最前、转发插件前。
-
 初始化参数说明:
 
 ```yaml
@@ -203,7 +201,7 @@ args:
   # Unix 连接: `unix://<user>:<password>@</path/to/redis.sock>?db=<db_number>`
   redis: 'redis://localhost:6379/0'
 
-  # redis-server 超时阈值。单位: 毫秒。默认: 50。
+  # redis-server 超时阈值。单位: 毫秒。默认: 50。一般无需修改。
   # 如果 redis-server 在该时间内无响应，cache 会临时停用缓存。同时间歇性尝试 ping
   # redis-server，直至再次成功连接。
   # 注: 用户需保证 redis-server 足够的快，连接稳定。一个有问题的 redis 连接会影响 cache 的性能。
@@ -216,28 +214,17 @@ args:
                            # RFC 8767 的建议值 86400（1天）~ 259200（3天）
   lazy_cache_reply_ttl: 30 # 返回过期应答的 TTL。默认 30 (RFC 8767 的建议值)。
 
-  # 强制缓存所有请求的应答。
-  # cache 默认只缓存有且只有一个 Question 的请求的应答。请求的状态以运行到 cache 时为准。
-  # 比如一个简单请求在 cache 后被插入格外信息，不会影响 cache 缓存这个请求，也不会影响 cache 后续
+  # cache 默认只缓存有且只有一个 Question 的请求(简称"简单请求")的应答。请求的状态以运行到 cache 时为准。
+  # 比如一个简单请求在 cache 后被插入格外信息(比如 ECS)，不会影响 cache 缓存这个请求，也不会影响 cache 后续
   # 查找这个简单请求。
-  # 注: 基本上所有客户端(各种系统，软件)都只会发送简单请求。一般情况没必要启用这个选项。
-  # 这个选项会简单粗暴的将完整的请求作为 key，不管请求里包含什么记录。启用后可能会降低缓存效率。
-  # mosdns 没有能力单独处理各种 DNS 记录。如果需要功能更精细完整的 cache，请用专业软件，
-  # 比如 unbound。
-  cache_everything: false  
+  # cache_everything 会缓存所有请求的应答。会将完整的请求作为 key。能保证带有特殊标识的请求(比如 ECS，Cookie)
+  # 即使 Question 相同仍然能被区分。
+  cache_everything: false 
 ```
-
-<details><summary>使用 dig 等工具测试发现缓存没有生效</summary><br>
-
-dig 等工具默认设置发出的请求带有很多 DNS 扩展协议的东西(请求并不只有 Question 域名，还有很多东西比如随机的 cookie 什么的)。`cache` 不会把它们当成同一请求，因此不会命中缓存。dig 测试需加 `+noedns` 参数。 e.g. `dig +noedns www.google.com` 。
-
-</details>
 
 ### hosts 域名映射 IP
 
 如果域名在 hosts 内，则生成应答并跳过后续插件。如果不在，则继续执行后续插件。
-
-建议使用位置: 执行序列最前。
 
 初始化参数说明:
 
@@ -270,9 +257,7 @@ dns.google 8.8.4.4
 
 `_single_flight` 是预初始化插件，可直接使用。
 
-如果同时有多个完全相同的请求经过 `_single_flight` 插件，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。如果下游存在大量重传可以减少上游的转发量。并不是把下游的重复请求丢弃，下游的重复请求依旧会得到重复的应答，对下游无任何影响。
-
-建议使用位置: 执行序列最前、转发插件前。
+如果同时有多个完全相同的请求经过 `_single_flight` 插件，则只有第一个请求会继续执行后续序列。其他的请求会原地等待然后使用第一个请求的结果。如果下游存在大量重传可以减少上游的转发量。并不是把下游的重复请求丢弃，下游的重复请求依旧会得到重复的应答，对下游无影响。
 
 ### _prefer_ipv4/6 优先使用 ipv4/6
 
@@ -280,13 +265,27 @@ dns.google 8.8.4.4
 
 `_prefer_ipv4` 可用让下游客户端支持双栈时优先使用 IPv4。`_prefer_ipv4` 会自动探测域名是否是双栈，然后只屏蔽双栈域名的 AAAA 请求。相比于强行禁用所有 AAAA 请求的方案，该插件不会影响纯 IPv6 域名的解析。
 
-使用位置: 必需放在转发插件前。建议放在执行序列最前。
+使用位置要求: 插件的后续序列中必须有转发请求的插件。
+
+示例:
+
+```yaml
+- _prefer_ipv4
+- ...
+- forward_xxx
+
+# 指定域名生效
+- if:
+    - domain_matcher
+  exec:
+    - _prefer_ipv4
+- ...
+- forward_xxx
+```
 
 ## 修改请求或应答
 
 ### ecs 为请求附加 ECS
-
-建议使用位置: 执行序列最前，转发插件前。
 
 初始化参数说明:
 
@@ -320,15 +319,13 @@ args:
   maximum_ttl: 3600 # 最大TTL。如果非零，大于这个数的应答的TTL会被修改成这个值。
 ```
 
-建议使用位置: 转发插件后。
-
 ### blackhole 丢弃应答或生成假应答
 
 `blackhole` 会丢弃应答，或生成特定应答来屏蔽请求。
 
 以下预初始化的插件 `tag` 可直接使用:
 
-- `_drop_response`: 将应答设为空值(丢弃已存在的应答)。
+- `_drop_response`: 丢弃已存在的应答。
 - `_block_with_empty_response`: 生成 Rcode 为 0 的空应答。(模拟域名存在但没有所请求类型的记录)
 - `_block_with_servfail`: 生成 Rcode 为 2 (SERVFAIL: 服务器失败)应答。
 - `_block_with_nxdomain`: 生成 Rcode 为 3 (NXDOMAIN: 域名不存在)应答。
@@ -344,7 +341,7 @@ args:
   ipv6: '::1'       # 如果请求类型是 AAAA，则生成 IP 为该地址的应答。
 ```
 
-- `ipv4` 和 `ipv6` 的优先级高于 `rcode`。如果都配置了， A/AAAA 会请求生成 IP 应答，其余类型会生成状态为 RCODE 的应答。
+- `ipv4` 和 `ipv6` 的优先级高于 `rcode`。如果都配置了， A/AAAA 请求会生成 IP 应答，其余类型会生成状态为 RCODE 的应答。
 
 ## 转发请求
 
@@ -355,7 +352,7 @@ mosdns 自带模块。
 - TCP/DoT 支持连接复用，支持 query pipelining 模式。
 - DoH 支持 HTTP/3。
 - 支持 Socks5，SO_MARK。
-- 没有 bootstrap。如果服务器地址是域名，**务必**用 `dial_addr` 参数指定其 IP。如果不指定 IP，mosdns 会让系统去解析这个域名，可能稍微增加延时和不可靠性。将本机系统 DNS 设为 mosdns 时**必须**用 IP 地址或用 `dial_addr` 参数指定域名地址的 IP，否则会出现解析死循环。
+- 没有 bootstrap。如果服务器地址是域名，**务必**用 `dial_addr` 参数指定其 IP。
 
 初始化参数说明:
 
@@ -385,21 +382,20 @@ args:
 - `addr` 必需。服务器地址。省略 scheme 默认为 UDP 协议。省略端口号会使用协议的默认值。支持 IP 和域名。格式示例:
   - UDP: `8.8.8.8`, `208.67.222.222:443`
   - TCP: `tcp://8.8.8.8`
-  - DoT (RFC7858): `tls://8.8.8.8:853`, `tls://dns.google`
+  - DoT: `tls://8.8.8.8:853`, `tls://dns.google`
   - DoH (RFC8484 GET): `https://8.8.8.8/dns-query`, `https://dns.google/dns-query`
   - UDPME(v3.5.1+)(实验性): `udpme://8.8.8.8`
     - 这是个能过滤掉 UDP 抢答应答的方案。仍然是 UDP 协议。服务器必须支持 EDNS0。如果抢答者不支持 EDNS0，则可以 100% 过滤抢答应答。
     - 使用 dig 测试 `dig +edns cloudflare.com @服务器地址` 观察返回是否有一行 `EDNS: version: 0` 来确定服务器是否支持 EDNS0。
-- `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。会使用此地址建立连接而不是从 `addr` 中得到的地址。可以是 IP 或域名。启用了 HTTP3 的 DoH 协议暂不支持该设定。
+- `dial_addr`: 手动指定服务器的实际网络地址。省略端口号会使用协议的默认值。会使用此地址建立连接而不是从 `addr` 中得到的地址。可以是 IP 或域名。
 - `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。UDP 和启用了 HTTP3 的 DoH 协议暂不支持该设定。
 - `trusted`: 是否是可信服务器。可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。第一个服务器一定是可信服务器且不可修改。其余默认不可信。
 - `idle_timeout` TCP/DoT/DoH 连接复用空连接保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。一般不需要改。
-- `enable_pipeline`: TCP/DoT 使用 RFC 7766 query pipelining 连接复用模式。必须确定服务器支持后再启用该选项，否则会出问题。
-  - 启用后能单个连接可承载大量请求，显著提高连接复用效率。复用率更高，延时更低。
-  - Tips: mosdns 自带一个测试命令可以测试服务器是否支持 query pipelining。
-- `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3。必须确定服务器支持后再启用该选项，否则会出问题。
-  - curl v7.66 版本以上可以用 `curl --http3 https://cloudflare-dns.com` 测试服务器是否支持 HTTP/3。
-- `max_conns`： 默认: 2。一般不需要改，除非流量有点大(用在服务器等)。
+- `enable_pipeline`: TCP/DoT 使用 RFC 7766 新的 query pipelining 连接复用模式而不是 RFC 1035 的连接重用模式。启用后可大幅提高连接利用率。必须确定服务器支持后再启用该选项。
+  - Tips: 知名的公共 DNS 服务商绝大多数都支持该模式。mosdns 自带一个测试命令可以测试服务器是否支持 query pipelining。
+- `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3 连接服务器。必须确定服务器支持后再启用该选项。
+  - Tips: curl v7.66 版本以上可以用 `curl --http3 https://cloudflare-dns.com` 测试服务器是否支持 HTTP/3。
+- `max_conns`： 默认: 2。一般不需要改。
   - UDP 协议: 收发数据包使用的套接字数。
   - 启用了 query pipelining 模式的 TCP/DoT 协议: 最大连接数。
   - DoH 协议: HTTP 的最大连接数。HTTP/3 除外。
@@ -410,9 +406,6 @@ args:
 ### forward
 
 这个插件使用了 AdguardHome 的请求模块 [dnsproxy](https://github.com/AdguardTeam/dnsproxy/tree/master/upstream)。
-
-- 自带 bootstrap。
-- 自带 AdguardHome 的最快 IP 模式。
 
 初始化参数说明:
 
@@ -454,19 +447,9 @@ args:
 
 更多说明详见 [dnsproxy 的 README](https://github.com/AdguardTeam/dnsproxy)。
 
-<details><summary>使用 DoQ 出现<code>failed to sufficiently increase receive buffer size</code> 报错的解决办法</summary><br>
-
-有sysctl的情况下，用 `sysctl -w net.core.rmem_max=2500000`。
-
-没有sysctl，用 `echo 2500000 > /proc/sys/net/core/rmem_max` 来解决。
-
-</details>
-
 ## 动态路由
 
 ### ipset 写入应答 IP 到系统 ipset
-
-建议使用位置: 转发插件后。
 
 初始化参数说明:
 
@@ -492,8 +475,6 @@ ipset create <set_name6> hash:net family inet6 timeout 86400 maxelem 130050
 ```
 
 ### nftset 写入应答 IP 到系统 nftables
-
-建议使用位置: 转发插件后。
 
 初始化参数说明:
 
@@ -531,8 +512,6 @@ nft add set inet <table_name> <set_name6> {type ipv6_addr\; timeout 7d3h8m45s \;
 
 `arbitrary` 可以构建任意应答。如果请求成功匹配规则，则生成应答并跳过后续插件。否则继续执行后续插件。
 
-建议使用位置: 执行序列最前。
-
 初始化参数说明:
 
 ```yaml
@@ -564,8 +543,6 @@ example.com       IN        A       NA        example.com.  IN  SOA   ns.example
 
 ### bufsize 限制请求的 EDNS0 的 UDP 负载大小
 
-建议使用位置: 执行序列最前(全局)。
-
 初始化参数说明:
 
 ```yaml
@@ -582,20 +559,11 @@ args:
 预定义插件:
 
 - 填充请求:
-  - `_pad_query`: 作为客户端将请求填充至 128 bytes。
+  - `_pad_query`: 作为客户端将请求填充至 128 bytes。使用位置要求: 该插件的后续序列中必须有转发插件，并且该插件和转发插件之间不能有修改请求的插件。否则请求大小可能会变，影响效果。
 - 填充应答:
   - `_enable_conditional_response_padding`: 作为服务器启用有条件应答填充。如果客户端对请求进行了填充，则填充应答至 468 bytes。
   - `_enable_response_padding`: 作为服务器启用应答填充。只要请求包含 EDNS0，则填充应答至 468 bytes。
-
-执行序列示例:
-
-```yaml
-- _enable_conditional_response_padding
-# ...
-- _pad_query
-- forward_xxx
-# ...
-```
+  - 使用位置要求: 插件的之前的序列中不能有修改应答的插件。否则应答大小可能会变，影响效果。
 
 ### redirect 替换请求的域名 (实验性)
 
@@ -616,8 +584,6 @@ args:
 - `域名匹配规则`: 如果匹配方式被省略，则默认是 `full` 完整匹配。域名匹配方式详见 [域名匹配规则](#域名匹配规则)。
 
 ### sleep 延时执行
-
-人为制造延时。调试时使用。
 
 初始化参数说明:
 
@@ -672,8 +638,8 @@ args:
 
 以下预初始化的插件 `tag` 可直接使用:
 
-- `_qtype_AAAA`: QTYPE 是 AAAA。
-- `_qtype_A_AAAA`: QTYPE 是 A 或 AAAA。
+- `_qtype_AAAA`: 请求的 QTYPE 是 AAAA。
+- `_qtype_A_AAAA`: 请求的 QTYPE 是 A 或 AAAA。
 - `_query_is_common`: 常见请求类型。(QTYPE 是 A 或 AAAA 并且 QCLASS 是 INET)
 - `_query_edns0`: 请求包含 EDNS0。
 
@@ -768,8 +734,8 @@ v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满
 
 性能:
 
-- `domain` 和 `full` 匹配使用 HashMap，复杂度 O(1)。载入再多规则也不影响性能。每载入 1w 域名约占用 1M 内存。
-- `keyword` 和 `regexp` 匹配需遍历，复杂度 O(n)，n 是载入的规则数。
+- `domain` 和 `full` 匹配使用 HashMap，复杂度 O(1)。每 1w 域名约占用 1M 内存。
+- `keyword` 和 `regexp` 匹配需遍历，复杂度 O(n)。
 
 ---
 
