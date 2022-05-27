@@ -349,10 +349,9 @@ args:
 
 mosdns 自带模块。
 
-- TCP/DoT 支持连接复用，支持 query pipelining 模式。
-- DoH 支持 HTTP/3。
+- TCP/DoT 支持连接复用，支持 query pipelining 模式。DoH 支持 HTTP/3。
 - 支持 Socks5，SO_MARK。
-- 没有 bootstrap。如果服务器地址是域名，**务必**用 `dial_addr` 参数指定其 IP。
+- 没有 bootstrap。如果服务器地址是域名，**务必**用 `dial_addr` 参数指定其 IP。能免去建立连接时解析服务器 IP，双栈选择等步骤。
 
 初始化参数说明:
 
@@ -391,8 +390,8 @@ args:
 - `socks5`: socks5 服务器地址。格式 `host:port`。数据将会通过该代理中转。暂不支持用户名密码认证。UDP 和启用了 HTTP3 的 DoH 协议暂不支持该设定。
 - `trusted`: 是否是可信服务器。可信服务器的任何应答都会被接受。其余服务器只接受 RCODE 为 0 (SUCCESS) 的应答。第一个服务器一定是可信服务器且不可修改。其余默认不可信。
 - `idle_timeout` TCP/DoT/DoH 连接复用空连接保持时间。单位: 秒。默认 DoH: 30 ，TCP/DoT: 10。一般不需要改。
-- `enable_pipeline`: TCP/DoT 使用 RFC 7766 新的 query pipelining 连接复用模式而不是 RFC 1035 的连接重用模式。启用后可大幅提高连接利用率。必须确定服务器支持后再启用该选项。
-  - Tips: 知名的公共 DNS 服务商绝大多数都支持该模式。mosdns 自带一个测试命令可以测试服务器是否支持 query pipelining。
+- `enable_pipeline`: TCP/DoT 使用 RFC 7766 新的 query pipelining 连接复用模式而不是 RFC 1035 的连接重用模式。启用后可提高连接利用率。必须确定服务器支持后再启用该选项。
+  - Tips: Google 和 Cloudflare 的 TCP/DoT 都是支持的。知名的公共 DNS 服务商绝大多数都支持该模式。mosdns 自带一个测试命令可以测试服务器是否支持该模式。
 - `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3 连接服务器。必须确定服务器支持后再启用该选项。
   - Tips: curl v7.66 版本以上可以用 `curl --http3 https://cloudflare-dns.com` 测试服务器是否支持 HTTP/3。
 - `max_conns`： 默认: 2。一般不需要改。

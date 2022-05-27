@@ -73,8 +73,9 @@ mosdns 只有一个二进制文件，命令行运行即可。
 # 其他小工具命令(一次只能用一个)
 
 -s [install|uninstall|start|stop|restart]
-    安装/控制系统服务。可用于 Windows XP+, Linux/(systemd | Upstart | SysV),
-    和 OSX/Launchd 平台。需要管理员或 root 权限。
+    安装/控制系统服务。理论上可用于 Windows XP+, Linux/(systemd | Upstart | SysV),
+    和 OSX/Launchd 平台。需要管理员或 root 权限。OSX 系统还需要给与 mosdns 完全磁盘
+    访问权限，否则 mosdns 无法读取文件，详见 #357 。
     -s install 可以和 -c，-dir 参数连用，作为程序启动时用的的参数。无 -dir 会
     默认使用程序所在的目录作为工作目录。
     安装: mosdns -s install -dir /etc/mosdns && mosdns -s start
@@ -93,6 +94,8 @@ mosdns 只有一个二进制文件，命令行运行即可。
     e.g. -conv-v2ray-domain-dat ./geosite.dat:cn
     e.g. -conv-v2ray-ip-dat ./geoip.dat
 ```
+
+使用 `-s` 命令前注意: 该
 
 ## 其他项目
 
