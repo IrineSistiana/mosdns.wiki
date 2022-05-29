@@ -21,7 +21,6 @@
     - [ipset 写入应答 IP 到系统 ipset](#ipset-写入应答-ip-到系统-ipset)
     - [nftset 写入应答 IP 到系统 nftables](#nftset-写入应答-ip-到系统-nftables)
   - [其他](#其他)
-    - [arbitrary 返回任意应答 (实验性)](#arbitrary-返回任意应答-实验性)
     - [bufsize 限制请求的 EDNS0 的 UDP 负载大小](#bufsize-限制请求的-edns0-的-udp-负载大小)
     - [padding 填充 DNS 报文至固定长度 (实验性)](#padding-填充-dns-报文至固定长度-实验性)
     - [redirect 替换请求的域名 (实验性)](#redirect-替换请求的域名-实验性)
@@ -241,7 +240,7 @@ args:
 
 格式:
 
-- 域名规则在前，IP 在后。支持一行多个 IP，支持 IPv6。支持多行合并。
+- 域名规则在前，IP 在后。支持一行多个 IP，支持 IPv6。
 - 如果域名匹配规则的方式被省略，则默认是 `full` 完整匹配。域名匹配规则详见 [这里](#域名匹配规则)。
 
 格式示例:
@@ -249,8 +248,6 @@ args:
 ```txt
 # 支持一行多个 IP
 dns.google 8.8.8.8 2001:4860:4860::8888 ...
-# 支持多行合并，下面这行会和上面的数据合并在一起，而不是覆盖。
-dns.google 8.8.4.4
 ```
 
 ### _single_flight 去除重复请求
@@ -393,7 +390,6 @@ args:
 - `enable_pipeline`: TCP/DoT 使用 RFC 7766 新的 query pipelining 连接复用模式而不是 RFC 1035 的连接重用模式。启用后可提高连接利用率。必须确定服务器支持后再启用该选项。
   - Tips: Google 和 Cloudflare 的 TCP/DoT 都是支持的。知名的公共 DNS 服务商绝大多数都支持该模式。mosdns 自带一个测试命令可以测试服务器是否支持该模式。
 - `enable_http3`: (v3.4.0+)(实验性) DoH 使用 HTTP/3 连接服务器。必须确定服务器支持后再启用该选项。
-  - Tips: curl v7.66 版本以上可以用 `curl --http3 https://cloudflare-dns.com` 测试服务器是否支持 HTTP/3。
 - `max_conns`： 默认: 2。一般不需要改。
   - UDP 协议: 收发数据包使用的套接字数。
   - 启用了 query pipelining 模式的 TCP/DoT 协议: 最大连接数。
@@ -506,39 +502,6 @@ nft add set inet <table_name> <set_name6> {type ipv6_addr\; timeout 7d3h8m45s \;
 ```
 
 ## 其他
-
-### arbitrary 返回任意应答 (实验性)
-
-`arbitrary` 可以构建任意应答。如果请求成功匹配规则，则生成应答并跳过后续插件。否则继续执行后续插件。
-
-初始化参数说明:
-
-```yaml
-tag: ''
-type: 'arbitrary'
-args:
-  rr:   # resource record
-    - 'dns.google IN A ANSWER dns.google. IN A 8.8.8.8'
-    - 'dns.google IN AAAA ANSWER dns.google. IN AAAA 2001:4860:4860::8888'
-    - 'ext:./rr.txt'  # 以 `ext:` 开头，从外部文件导入。
-```
-
-格式示例:
-
-```txt
-# [域名匹配规则]   [qClass]  [qType] [section] [RFC 1035 resource record ...]
-dns.google        IN        A       ANSWER    dns.google. IN A 8.8.8.8
-dns.google        IN        A       ANSWER    dns.google. IN A 8.8.4.4
-dns.google        IN        AAAA    ANSWER    dns.google. IN AAAA 2001:4860:4860::8888
-example.com       IN        A       NA        example.com.  IN  SOA   ns.example.com. username.example.com. ( 2020091025 7200 3600 1209600 3600 )
-```
-
-- `域名匹配规则`: 如果匹配方式被省略，则默认是 `full` 完整匹配。域名匹配方式详见 [域名匹配规则](#域名匹配规则)。
-- `qClass`, `qType`: 请求的类型。可以是字符，比如 `A`，`AAAA` 等，必须大写，理论上支持所有类型。如果遇到不支持，也可以换成对应数字。
-- `section`: 该资源记录在应答的位置。可以是 `ANSWER`, `NS`, `EXTRA`。
-- `RFC 1035 resource record`: RFC 1035 格式的资源记录 (resource record)。不支持换行，域名不支持缩写。具体格式可以参考 [Zone file](https://en.wikipedia.org/wiki/Zone_file) 或自行搜索。
-
-运行方式: 如果 `域名匹配规则`,  `qClass`, `qType` 成功匹配请求，则将所有对应的 `RFC 1035 resource record` 的记录放在应答 `section` 部分。然后终止插件执行，返回应答。
 
 ### bufsize 限制请求的 EDNS0 的 UDP 负载大小
 
@@ -666,6 +629,7 @@ args:
 以下预初始化的插件 `tag` 可直接使用:
 
 - `_response_rcode_success`: 应答的 `RCODE` 是 0。
+- `_response_empty_answer`: 应答是有效的，但没有 ANSWER 记录。(v3.9.0+)
 
 初始化参数说明:
 
@@ -729,7 +693,10 @@ v2ray 域名数据文件还可以使用多个 `@` 过滤属性，只有同时满
 - 以 `keyword:` 开头，关键字匹配。e.g: `keyword:google.com` 会匹配包含这个字段的域名，如 `google.com.hk`, `www.google.com.hk`。
 - 以 `regexp:` 开头，正则匹配([Golang 标准](https://github.com/google/re2/wiki/Syntax))。e.g: `regexp:.+\.google\.com$`。
 
-匹配优先级: `full` > `domain` > `regexp` > `keyword`。
+匹配方式优先级: `full` > `domain` > `regexp` > `keyword`。
+
+- `domain` 匹配是子域名优先。比如如果同时存在规则 `google.com` 和 `com`。 `www.google.com` 会优先匹配 `google.com`，然后 `com`。(v3.9.0+)
+- `regexp` 和 `keyword` 的匹配顺序为规则导入的顺序。
 
 性能:
 

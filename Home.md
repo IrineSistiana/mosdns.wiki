@@ -1,6 +1,6 @@
 # mosdns
 
-版本: v3.8.0
+版本: v3.9.0
 
 [历史版本 wiki](https://github.com/IrineSistiana/mosdns/wiki/Home/_history)
 
@@ -94,8 +94,6 @@ mosdns 只有一个二进制文件，命令行运行即可。
     e.g. -conv-v2ray-domain-dat ./geosite.dat:cn
     e.g. -conv-v2ray-ip-dat ./geoip.dat
 ```
-
-使用 `-s` 命令前注意: 该
 
 ## 其他项目
 
